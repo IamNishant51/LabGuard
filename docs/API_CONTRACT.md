@@ -87,7 +87,7 @@ Request: `{ "platform": "Windows|null", "agent_version": "0.4.0|null", "agent_ti
 Effect (single transaction): inserts one `metrics` row plus its `metric_volumes` rows, stamps `devices.last_seen_at` and `agent_credentials.last_used_at` from the server clock (`recorded_at`), and refreshes the device's reported `platform`/`agent_version` when supplied (each heartbeat reports the currently running OS). Heartbeats write no audit rows.
 Responses: `200` `{ "accepted": true, "server_time": "<utc-iso>" }`; `401` `UNAUTHENTICATED` with message `Invalid or revoked device credential.` for missing, unknown, revoked, or expired tokens and for credentials bound to deactivated devices or inactive labs (identical response in all cases); `422` for invalid payload. Heartbeat rate limiting is deferred to M9.
 
-Telemetry history, dashboard summary, alerts, and incidents remain future work (see Dashboard and maintenance — Planned).
+Telemetry history is implemented in M6 below; dashboard summary, alerts, and incidents remain future work (see Dashboard and maintenance — Planned).
 
 ### Heartbeat example
 Identity fields in the body are ignored; the bearer token decides the device:
@@ -109,6 +109,17 @@ Identity fields in the body are ignored; the bearer token decides the device:
 ```
 Server sets `recorded_at` and `last_seen_at` from its own clock. Returns `{ "accepted": true, "server_time": "<utc-iso>" }`. Expected statuses: 200 accepted, 401 invalid/revoked token, 422 invalid payload. Heartbeat rate limiting is deferred to M9.
 
+## Devices — Implemented (M6): metric history
+### `GET /api/v1/devices/{device_id}/metrics`
+Requires a human session. Returns stored heartbeat rows for one device, newest first, for the monitoring dashboard. Reads follow the same lab visibility as `GET /api/v1/devices/{device_id}`: unknown or invisible devices read as `404` `DEVICE_NOT_FOUND`, so history cannot probe lab membership. Agent bearer tokens are not accepted here.
+
+Query: `start` (optional ISO-8601, inclusive; naive values are assumed UTC), `end` (optional ISO-8601, exclusive; defaults to now), `limit` (default 200, 1–500), `cursor` (optional opaque keyset cursor from a previous `next_cursor`). When `start` is omitted it defaults to 24 hours before the effective `end`. The requested window (`end` minus `start`) may not exceed 7 days.
+
+Ordering is deterministic: `recorded_at` descending, then row `id` descending. Pagination is keyset-based — each response carries `next_cursor` (null when the page is the last), and newly arriving heartbeats never shift or duplicate pages. Volumes ride along in each item via one eager load (no N+1); the `(device_id, recorded_at)` index from migration `0003` serves the range scan, so M6 adds no migration.
+
+Response: `200` `{ "items": [{ "id": 1, "recorded_at": "<utc-iso>", "agent_timestamp": "<utc-iso>|null", "cpu_percent": 24.8, "memory_percent": 68.2, "memory_used_bytes": 7300000000|null, "memory_total_bytes": 16000000000|null, "disk_percent": 71.4|null, "disk_used_bytes": 250000000000|null, "disk_total_bytes": 350000000000|null, "volumes": [{ "label": "C:", "disk_percent": 71.4, "used_bytes": 250000000000, "total_bytes": 350000000000 }] }], "next_cursor": "<opaque>|null" }`. Volumes are sorted by label. The shape carries dashboard fields only — no credential hashes, bearer tokens, or session secrets.
+Errors: `401` unauthenticated; `404` `DEVICE_NOT_FOUND` for missing/invisible devices; `422` `INVALID_TIMESTAMP` for unparseable bounds, `INVALID_RANGE` when `start` is not earlier than `end` or the window exceeds 7 days, `INVALID_CURSOR` for a malformed cursor, plus FastAPI validation errors for out-of-range `limit` or a non-UUID id.
+
 ## Admin — Implemented through M4 (labs CRUD in M2; device register/list/get/patch in M3)
 - `GET/POST /api/v1/labs` — Implemented (M2)
 - `PATCH /api/v1/labs/{lab_id}` — Planned
@@ -118,12 +129,12 @@ Server sets `recorded_at` and `last_seen_at` from its own clock. Returns `{ "acc
 - `POST /api/v1/devices/{device_id}/enrollment-token` — Implemented (M4)
 - `POST /api/v1/devices/{device_id}/revoke-agent` — Implemented (M4)
 - `POST /api/v1/agent/heartbeat` — Implemented (M4)
+- `GET /api/v1/devices/{device_id}/metrics` — Implemented (M6: bounded history, keyset pagination, dashboard-only fields)
 
 Raw enrollment token is returned once only.
 
 ## Dashboard and maintenance — Planned
 - `GET /api/v1/dashboard/summary`
-- `GET /api/v1/devices/{device_id}/metrics?from=...&to=...&limit=...`
 - `GET /api/v1/alerts?status=open&lab_id=...&page=...`
 - `POST /api/v1/alerts/{alert_id}/acknowledge`
 - `POST /api/v1/alerts/{alert_id}/resolve`
@@ -139,11 +150,11 @@ Use `{ "items": [], "page": 1, "page_size": 25, "total": 0 }`. Bound page size (
 
 ## Errors
 Use `{ "error": { "code": "DEVICE_NOT_FOUND", "message": "The requested device was not found." } }`. Never expose stack traces, SQL, filesystem paths, internal hostnames, or secrets.
-Implemented (M2) error codes: `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `LAB_NOT_FOUND` (404), `USER_NOT_FOUND` (404), `BOOTSTRAP_CLOSED` (403), `LAB_EXISTS` (409), `RATE_LIMITED` (429). Implemented (M3) error codes: `DEVICE_NOT_FOUND` (404, also used to mask devices the caller may not see), `DEVICE_EXISTS` (409). Implemented (M4) error codes: `TOKEN_COLLISION` (503, enrollment issuance only — retry issuance). Device heartbeat auth reuses `UNAUTHENTICATED` (401) with the message `Invalid or revoked device credential.` for all credential failures. FastAPI request-validation failures return `422`.
+Implemented (M2) error codes: `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `LAB_NOT_FOUND` (404), `USER_NOT_FOUND` (404), `BOOTSTRAP_CLOSED` (403), `LAB_EXISTS` (409), `RATE_LIMITED` (429). Implemented (M3) error codes: `DEVICE_NOT_FOUND` (404, also used to mask devices the caller may not see), `DEVICE_EXISTS` (409). Implemented (M4) error codes: `TOKEN_COLLISION` (503, enrollment issuance only — retry issuance). Device heartbeat auth reuses `UNAUTHENTICATED` (401) with the message `Invalid or revoked device credential.` for all credential failures. Implemented (M6) error codes: `INVALID_TIMESTAMP` (422), `INVALID_RANGE` (422), `INVALID_CURSOR` (422) — all on the metrics-history endpoint. FastAPI request-validation failures return `422`.
 
 ## Authorization
 Admin: all authorized resources and user/device administration.
 Staff: view authorized labs, manage alerts/incidents there.
 Viewer: read-only authorized labs.
 Enforce server-side, including cross-lab access checks.
-M2 implements the lab half of this: global admins see all active labs, other users only labs they belong to, lab management requires the lab `admin` role, and anything the caller may not see is 404 (see Labs above). M3 adds device register/list/get/patch under the same model — reads follow lab visibility, writes require lab managers, cross-lab access is 404-masked — but issues no device credentials. M4 adds enrollment-token issuance, credential revocation, and heartbeat bearer auth under the same manager-write model; alerts and incidents remain planned.
+M2 implements the lab half of this: global admins see all active labs, other users only labs they belong to, lab management requires the lab `admin` role, and anything the caller may not see is 404 (see Labs above). M3 adds device register/list/get/patch under the same model — reads follow lab visibility, writes require lab managers, cross-lab access is 404-masked — but issues no device credentials. M4 adds enrollment-token issuance, credential revocation, and heartbeat bearer auth under the same manager-write model; alerts and incidents remain planned. M6 adds the human-session metrics-history read under the same device-visibility model — history reads never reveal whether an invisible device exists.

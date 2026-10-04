@@ -5,16 +5,16 @@ export default function Home() {
     <>
       <h1>LabGuard</h1>
       <p className="muted">
-        College lab monitoring console — M1 project shell. No monitoring data is
-        available yet; device telemetry arrives in a later milestone.
+        College lab monitoring console. Sign in to see device status and
+        metric history for the labs your account may access.
       </p>
       <div className="status-box">
         <p>
-          API status: <Link href="/health">view live API health</Link>
+          <Link href="/devices">Open the device console</Link>
         </p>
         <p className="muted">
-          The health page reads from the API at runtime. If the API is not
-          running, it reports that instead of showing data.
+          API status: <Link href="/health">view live API health</Link>. If the
+          API is not running, pages report that instead of showing data.
         </p>
       </div>
     </>

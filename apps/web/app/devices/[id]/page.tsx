@@ -1,0 +1,351 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import TimeChart, { type ChartPoint } from "../../../components/TimeChart";
+import { useRequireAuth } from "../../../components/TopBar";
+import {
+  ApiError,
+  ageString,
+  api,
+  parseServerTime,
+  type DeviceOut,
+  type MetricOut,
+} from "../../../lib/api";
+import { STATUS_LABEL, deviceStatus } from "../../../lib/status";
+
+const RANGES = [
+  { key: "1h", label: "1 hour", ms: 1 * 3600_000 },
+  { key: "6h", label: "6 hours", ms: 6 * 3600_000 },
+  { key: "24h", label: "24 hours", ms: 24 * 3600_000 },
+  { key: "7d", label: "7 days", ms: 7 * 24 * 3600_000 },
+] as const;
+
+type RangeKey = (typeof RANGES)[number]["key"];
+
+const HISTORY_PAGE_LIMIT = 500;
+const HISTORY_MAX_PAGES = 5;
+const REFRESH_MS = 30_000;
+
+type LoadState =
+  | { kind: "loading" }
+  | { kind: "ok" }
+  | { kind: "not-found" }
+  | { kind: "error"; message: string };
+
+function downsample(points: ChartPoint[], max = 500): ChartPoint[] {
+  if (points.length <= max) return points;
+  const step = Math.ceil(points.length / max);
+  return points.filter((_, i) => i % step === 0);
+}
+
+export default function DeviceDetailPage() {
+  const params = useParams<{ id: string }>();
+  const id = params.id;
+  const auth = useRequireAuth();
+
+  const [range, setRange] = useState<RangeKey>("24h");
+  const [device, setDevice] = useState<DeviceOut | null>(null);
+  const [latest, setLatest] = useState<MetricOut | null>(null);
+  const [history, setHistory] = useState<MetricOut[]>([]);
+  const [truncated, setTruncated] = useState(false);
+  const [volumeLabel, setVolumeLabel] = useState<string>("");
+  const [state, setState] = useState<LoadState>({ kind: "loading" });
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const requestId = useRef(0);
+  const busy = useRef(false);
+
+  const load = useCallback(
+    async (signal: AbortSignal, myId: number) => {
+      if (busy.current) return;
+      busy.current = true;
+      try {
+        const selected = RANGES.find((r) => r.key === range) ?? RANGES[2];
+        const end = new Date(Date.now());
+        const start = new Date(end.getTime() - selected.ms);
+        const [found, newest, first] = await Promise.all([
+          api.device(id, signal),
+          api.metrics(id, { limit: 1 }, signal),
+          api.metrics(
+            id,
+            {
+              start: start.toISOString(),
+              end: end.toISOString(),
+              limit: HISTORY_PAGE_LIMIT,
+            },
+            signal
+          ),
+        ]);
+        let items = [...first.items];
+        let cursor = first.next_cursor;
+        let pages = 1;
+        let cut = false;
+        while (cursor !== null && pages < HISTORY_MAX_PAGES) {
+          const next = await api.metrics(
+            id,
+            {
+              start: start.toISOString(),
+              end: end.toISOString(),
+              limit: HISTORY_PAGE_LIMIT,
+              cursor,
+            },
+            signal
+          );
+          items.push(...next.items);
+          cursor = next.next_cursor;
+          pages += 1;
+        }
+        if (cursor !== null) cut = true;
+        if (requestId.current !== myId || signal.aborted) return;
+        setDevice(found);
+        setLatest(newest.items[0] ?? null);
+        const chronological = [...items].reverse();
+        setHistory(chronological);
+        setTruncated(cut);
+        // Keep the selected volume if it still exists; otherwise default.
+        const labels = new Set<string>();
+        for (const m of chronological) for (const v of m.volumes) labels.add(v.label);
+        setVolumeLabel((prev) => (prev && labels.has(prev) ? prev : Array.from(labels)[0] ?? ""));
+        setNowMs(Date.now());
+        setState({ kind: "ok" });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (requestId.current !== myId) return;
+        if (err instanceof ApiError && err.unauthenticated) return; // gate redirects
+        if (err instanceof ApiError && err.status === 404) {
+          setState({ kind: "not-found" });
+          return;
+        }
+        setState({
+          kind: "error",
+          message: err instanceof Error ? err.message : "Failed to load device.",
+        });
+      } finally {
+        busy.current = false;
+      }
+    },
+    [id, range]
+  );
+
+  useEffect(() => {
+    if (auth.state !== "ok") return;
+    const controller = new AbortController();
+    const myId = ++requestId.current;
+    void load(controller.signal, myId);
+    const timer = setInterval(() => {
+      const ctrl = new AbortController();
+      void load(ctrl.signal, requestId.current);
+    }, REFRESH_MS);
+    return () => {
+      requestId.current += 1;
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [auth.state, load]);
+
+  const cpuPoints = useMemo<ChartPoint[]>(
+    () =>
+      downsample(
+        history.map((m) => ({ t: parseServerTime(m.recorded_at) ?? 0, v: m.cpu_percent }))
+      ),
+    [history]
+  );
+  const memPoints = useMemo<ChartPoint[]>(
+    () =>
+      downsample(
+        history.map((m) => ({
+          t: parseServerTime(m.recorded_at) ?? 0,
+          v: m.memory_percent,
+        }))
+      ),
+    [history]
+  );
+  const diskPoints = useMemo<ChartPoint[]>(
+    () =>
+      downsample(
+        history.map((m) => ({
+          t: parseServerTime(m.recorded_at) ?? 0,
+          v: m.volumes.find((vol) => vol.label === volumeLabel)?.disk_percent ?? null,
+        }))
+      ),
+    [history, volumeLabel]
+  );
+  const volumeLabels = useMemo(() => {
+    const labels = new Set<string>();
+    for (const m of history) for (const v of m.volumes) labels.add(v.label);
+    return Array.from(labels).sort();
+  }, [history]);
+
+  if (auth.state === "loading") return <p>Checking sign-in…</p>;
+  if (auth.state === "denied") return <p>Redirecting to login…</p>;
+  if (auth.state === "error")
+    return (
+      <div className="box" role="alert">
+        <p>Could not verify sign-in.</p>
+        <p className="muted">{auth.message}</p>
+      </div>
+    );
+  if (state.kind === "loading") return <p>Loading device…</p>;
+  if (state.kind === "not-found")
+    return (
+      <div className="box">
+        <h1>Device not found</h1>
+        <p className="muted">
+          This device does not exist or your account may not see it.{" "}
+          <Link href="/devices">Back to devices</Link>
+        </p>
+      </div>
+    );
+  if (state.kind === "error")
+    return (
+      <div className="box" role="alert">
+        <p>Could not load this device.</p>
+        <p className="muted">{state.message}</p>
+      </div>
+    );
+  if (device === null) return <p>Loading device…</p>;
+
+  const status = deviceStatus(parseServerTime(device.last_seen_at), nowMs);
+
+  return (
+    <>
+      <p className="muted" style={{ margin: "0 0 4px" }}>
+        <Link href="/devices">Devices</Link> / {device.hostname}
+      </p>
+      <h1>{device.display_name || device.hostname}</h1>
+      <p className="page-sub">
+        <span className={`badge badge-${status}`}>{STATUS_LABEL[status]}</span>
+      </p>
+
+      <div className="box">
+        <dl className="kv">
+          <dt>Hostname</dt>
+          <dd>{device.hostname}</dd>
+          <dt>Platform</dt>
+          <dd>{device.platform ?? "—"}</dd>
+          <dt>Agent version</dt>
+          <dd>{device.agent_version ?? "—"}</dd>
+          <dt>Last heartbeat</dt>
+          <dd className="num">{ageString(parseServerTime(device.last_seen_at), nowMs)}</dd>
+          <dt>Status</dt>
+          <dd>{STATUS_LABEL[status]} (server-recorded heartbeat age)</dd>
+        </dl>
+      </div>
+
+      <h2>Latest readings</h2>
+      {latest === null ? (
+        <div className="box">
+          <p className="muted">No heartbeat samples recorded for this device yet.</p>
+        </div>
+      ) : (
+        <div className="box">
+          <dl className="kv">
+            <dt>CPU</dt>
+            <dd className="num">{latest.cpu_percent.toFixed(1)}%</dd>
+            <dt>Memory</dt>
+            <dd className="num">{latest.memory_percent.toFixed(1)}%</dd>
+            {latest.volumes.map((v) => (
+              <Fragment key={v.label}>
+                <dt>Disk {v.label}</dt>
+                <dd className="num">
+                  {v.disk_percent.toFixed(1)}% ({formatBytes(v.used_bytes)} of{" "}
+                  {formatBytes(v.total_bytes)})
+                </dd>
+              </Fragment>
+            ))}
+          </dl>
+        </div>
+      )}
+
+      <h2>History</h2>
+      <div className="range-row" role="group" aria-label="Time range">
+        {RANGES.map((r) => (
+          <button
+            key={r.key}
+            type="button"
+            className="ghost"
+            aria-pressed={range === r.key}
+            onClick={() => setRange(r.key)}
+          >
+            {r.label}
+          </button>
+        ))}
+      </div>
+      {truncated && (
+        <p className="muted">
+          This range holds more than {HISTORY_MAX_PAGES * HISTORY_PAGE_LIMIT}{" "}
+          samples; showing the {history.length} most recent.
+        </p>
+      )}
+      {history.length === 0 ? (
+        <div className="box">
+          <p>
+            No samples in this range. Heartbeats arrive about every 30 seconds;
+            try a wider range.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="box">
+            <h2 style={{ marginTop: 0 }}>CPU (%)</h2>
+            <TimeChart
+              title="CPU usage"
+              unit="%"
+              points={cpuPoints}
+              emptyText="No CPU samples in this range."
+            />
+          </div>
+          <div className="box">
+            <h2 style={{ marginTop: 0 }}>Memory (%)</h2>
+            <TimeChart
+              title="Memory usage"
+              unit="%"
+              points={memPoints}
+              emptyText="No memory samples in this range."
+            />
+          </div>
+          <div className="box">
+            <h2 style={{ marginTop: 0 }}>Disk usage (%)</h2>
+            {volumeLabels.length > 1 && (
+              <div className="field" style={{ marginBottom: 12 }}>
+                <span>
+                  <label htmlFor="volume">Volume</label>
+                </span>
+                <select
+                  id="volume"
+                  value={volumeLabel}
+                  onChange={(e) => setVolumeLabel(e.target.value)}
+                >
+                  {volumeLabels.map((label) => (
+                    <option key={label} value={label}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <TimeChart
+              title={volumeLabel ? `Disk usage (${volumeLabel})` : "Disk usage"}
+              unit="%"
+              points={diskPoints}
+              emptyText="No disk samples for this volume in this range."
+            />
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(1)} ${units[unit]}`;
+}

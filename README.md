@@ -105,3 +105,45 @@ The foreground agent in `agent/src/labguard_agent/` validates its config, collec
 - Tests: `.venv/Scripts/pytest -q` (82 tests: config, collection, payload, client retry/auth, runner lifecycle; all mocked, no live PC or server needed)
 
 There is no `LABGUARD_DEVICE_ID` — the server binds the heartbeat to the device via the bearer credential. Supported targets remain Windows 10/11 x64 and Ubuntu LTS x64 per `docs/PLATFORM_SUPPORT.md`; real-PC verification is still a pilot task (see `docs/TESTING.md`).
+
+## Monitoring dashboard (M6)
+
+M6 adds a read-only staff dashboard: device inventory with presence summary (`/devices`) and per-device detail with metric history charts (`/devices/[id]`). No new migration, no new dependencies, no agent changes (see ADR-010 in `docs/DECISIONS.md`).
+
+- Inventory (`apps/web/app/devices/page.tsx`): table of devices the signed-in account may see (server-side `lab_id`/`q`/`is_active` filters, 25 rows per page), plus a presence summary computed from a bounded client inventory (pages of 100, capped at 2000 devices, same lab/active scope). Status filtering runs over that loaded inventory; other filters stay server-side. The table refreshes every 30 s with abort/cleanup and stale-response guards.
+- Detail (`apps/web/app/devices/[id]/page.tsx`): device identity, latest readings, and hand-rolled SVG charts for CPU (%), memory (%), and one selectable disk volume (%). Null samples break the line instead of plotting as zero; each chart carries a text summary for assistive tech.
+- History ranges: 1 hour, 6 hours, 24 hours, 7 days. The API window defaults to the last 24 h and may not exceed 7 days (`start` inclusive, `end` exclusive, naive timestamps assumed UTC). Pages are keyset-based (`limit` default 200, max 500; `next_cursor`, newest first), so newly arriving heartbeats never shift or duplicate pages. The detail page follows up to 5 × 500 rows per range and shows a truncation note when more samples exist. With more than one volume, a dropdown selects which volume the disk chart shows.
+- Auth: `/login` posts credentials to `POST /api/v1/auth/login`; the session lives in the `HttpOnly` `labguard_session` cookie (no tokens in localStorage). History reads require the same human session and lab visibility as the device read — unknown or invisible devices return `404 DEVICE_NOT_FOUND` (membership cannot be probed). Agent bearer tokens are not accepted on the history endpoint. API errors surface only the contract `code`/`message`; internal details never reach the UI.
+- Presence thresholds are application display defaults, not empirically validated values: `never_seen` (no heartbeat yet), `online` (heartbeat age ≤ 120 s), `stale` (120 s < age ≤ 600 s), `offline` (age > 600 s), computed from server-recorded `last_seen_at`. The API computes no status. See `apps/web/lib/status.ts` and `docs/ARCHITECTURE.md`.
+
+Required services and configuration:
+- PostgreSQL 16, the FastAPI API (`services/api`), and the Next.js web app (`apps/web`). The agent is needed only to produce live telemetry.
+- API: `DATABASE_URL` (required, fail-fast), e.g. `postgresql+psycopg://labguard:<password>@localhost:5432/labguard` — never commit real passwords. Infra: `POSTGRES_PASSWORD`, `POSTGRES_PORT` (default `5432`). Web: `NEXT_PUBLIC_API_BASE` (default `http://localhost:8000`). Agent: `LABGUARD_API_BASE_URL`, `LABGUARD_AGENT_TOKEN` (from `POST /api/v1/devices/{id}/enrollment-token`, shown once).
+- Migrations (from `services/api`, with `DATABASE_URL` exported): `.venv/Scripts/python -m alembic upgrade head` (use `.venv/bin/python` on Ubuntu); verify with `alembic check` (must report "No new upgrade operations detected"). M6 adds no migration — the `(device_id, recorded_at)` index from `0003` serves the history range scan.
+- Local development: API `.venv/Scripts/python -m uvicorn labguard_api.main:app --host 127.0.0.1 --port 8000`; web `cd apps/web && npm ci && npm run dev` (open `http://localhost:3000`).
+
+Verification commands (run from the package directory):
+- Backend (from `services/api`): `.venv/Scripts/python -m pytest tests/` (full API suite); `.venv/Scripts/ruff check .`; `.venv/Scripts/mypy src`.
+- Frontend (from `apps/web`): `npm run lint`; `npm run typecheck`; `npm run build`. The repo pins Node 22.x (`engines: node 22.x`); record the actual Node version when reporting results.
+- Agent (from `agent/`): `.venv/Scripts/pytest -q`.
+
+## CORS configuration (M6)
+
+- `CORS_ORIGINS` (API, comma-separated): browser origins allowed to make
+  credentialed dashboard calls. Actual code default (local development only):
+  `http://localhost:3000,http://127.0.0.1:3000` (see `cors_origins()` in
+  `services/api/src/labguard_api/main.py`).
+- Production must set `CORS_ORIGINS` to the real trusted frontend origin(s),
+  e.g. `CORS_ORIGINS=https://labguard.<college-lan>`.
+- Wildcard origins (`*`) must not be used with cookie credentials; the API
+  sends `allow_credentials=True` with an explicit origin list only.
+- See `docs/DEPLOYMENT.md` for the deployment requirements and
+  `services/api/tests/test_cors.py` for regression coverage.
+
+Current limitations:
+- Inventory summary cap: presence counts cover at most the first 2000 loaded devices; the UI says so when the cap binds. A server-side counts endpoint is the future fix.
+- Client-side status filtering over the loaded inventory (other filters stay server-side).
+- Capped metric-history pagination: at most 5 × 500 samples per range on the detail page, with a visible truncation note.
+- No frontend test framework is installed; UI states are verified by lint, type-check, build, and live smoke only. No interactive browser testing (click-through, keyboard-only flow, small-screen layout) has been performed.
+- Windows/Ubuntu agent pilot testing on real lab PCs remains outstanding.
+- Alerts and incidents are not implemented; the dashboard is read-only.

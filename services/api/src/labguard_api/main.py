@@ -5,14 +5,39 @@ enrollment credentials, and agent heartbeat ingestion. Alerts and incidents
 arrive in later milestones.
 """
 
+import os
 from datetime import datetime, timezone
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from labguard_api.errors import ApiError, api_error_handler
 from labguard_api.routers import agent, auth, devices, labs
 
+
+def cors_origins() -> list[str]:
+    """Allowed browser origins for cookie-authenticated dashboard calls.
+
+    Configured via ``CORS_ORIGINS`` (comma-separated). The default covers
+    local development only (Next.js on localhost/127.0.0.1 port 3000);
+    production must set the real frontend origin. ``*`` is never used
+    together with credentials.
+    """
+    raw = os.environ.get(
+        "CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+    )
+    return [origin.strip() for origin in raw.split(",") if origin.strip()]
+
+
 app = FastAPI(title="LabGuard API", version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins(),
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
+    max_age=600,
+)
 app.add_exception_handler(ApiError, api_error_handler)  # type: ignore[arg-type]
 app.include_router(auth.router)
 app.include_router(labs.router)

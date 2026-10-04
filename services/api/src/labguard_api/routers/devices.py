@@ -6,14 +6,15 @@ Raw device tokens appear exactly once, in the enrollment-token response;
 heartbeats live in routers/agent.py.
 """
 
+import base64
 import math
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from labguard_api import audit
 from labguard_api.database import get_db
@@ -24,12 +25,15 @@ from labguard_api.deps import (
     require_lab_manager,
 )
 from labguard_api.errors import ApiError
-from labguard_api.models import AgentCredential, Device, Lab, LabMembership, Role, User
+from labguard_api.models import AgentCredential, Device, Lab, LabMembership, Metric, Role, User
 from labguard_api.schemas import (
     DeviceIn,
     DeviceOut,
     DevicePatch,
     EnrollmentTokenOut,
+    MetricOut,
+    MetricVolumeOut,
+    MetricsHistoryOut,
     Page,
     RevokeAgentOut,
 )
@@ -273,3 +277,142 @@ def revoke_agent(
             },
         )
     return RevokeAgentOut(device_id=device.id, revoked=len(active))
+
+
+MAX_METRICS_LIMIT = 500
+DEFAULT_METRICS_LIMIT = 200
+MAX_METRICS_WINDOW = timedelta(days=7)
+DEFAULT_METRICS_WINDOW = timedelta(hours=24)
+
+
+def _parse_history_bound(value: str | None, label: str) -> datetime | None:
+    """Parse an ISO-8601 bound; naive values are assumed UTC (M6)."""
+    if value is None:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        raise ApiError(
+            "INVALID_TIMESTAMP",
+            f"Query parameter '{label}' must be an ISO-8601 timestamp.",
+            422,
+        )
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def _encode_cursor(recorded_at: datetime, metric_id: int) -> str:
+    raw = f"{recorded_at.isoformat()}|{metric_id}"
+    return base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii")
+
+
+def _decode_cursor(cursor: str) -> tuple[datetime, int]:
+    try:
+        raw = base64.urlsafe_b64decode(cursor.encode("ascii")).decode("utf-8")
+        stamped, _, ident = raw.rpartition("|")
+        moment = datetime.fromisoformat(stamped)
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        return moment, int(ident)
+    except (ValueError, UnicodeDecodeError):
+        raise ApiError(
+            "INVALID_CURSOR",
+            "Query parameter 'cursor' is not a valid page cursor.",
+            422,
+        )
+
+
+def _as_comparable(db: Session, moment: datetime) -> datetime:
+    """Make a bound comparable with ``recorded_at`` on this backend.
+
+    PostgreSQL keeps tz-aware ``timestamptz``; SQLite (tests) drops the
+    offset on storage, so bounds are compared as naive UTC there. The
+    production path is untouched.
+    """
+    bind = db.bind
+    if bind is not None and bind.dialect.name == "sqlite":
+        return moment.astimezone(timezone.utc).replace(tzinfo=None)
+    return moment
+
+
+@router.get("/{device_id}/metrics", response_model=MetricsHistoryOut)
+def get_device_metrics(
+    device_id: uuid.UUID,
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+    start: str | None = Query(default=None, max_length=64),
+    end: str | None = Query(default=None, max_length=64),
+    limit: int = Query(default=DEFAULT_METRICS_LIMIT, ge=1, le=MAX_METRICS_LIMIT),
+    cursor: str | None = Query(default=None, max_length=256),
+) -> MetricsHistoryOut:
+    """Return bounded historical metrics for one device, newest first (M6).
+
+    Human sessions only, under the same lab visibility as ``GET`` device:
+    unknown or invisible devices read as 404. Ordering is deterministic
+    (``recorded_at`` DESC, ``id`` DESC) and pagination is keyset-based so
+    newly arriving heartbeats never shift pages. Volumes ride along via a
+    single eager load (no N+1); the ``(device_id, recorded_at)`` index
+    from migration 0003 serves the range scan, so no new migration.
+    """
+    device = get_visible_device(db, user, device_id)
+    now = datetime.now(timezone.utc)
+    end_raw = _parse_history_bound(end, "end") or now
+    start_raw = _parse_history_bound(start, "start") or (end_raw - DEFAULT_METRICS_WINDOW)
+    end_dt = _as_comparable(db, end_raw)
+    start_dt = _as_comparable(db, start_raw)
+    if start_dt >= end_dt:
+        raise ApiError(
+            "INVALID_RANGE",
+            "Query parameter 'start' must be earlier than 'end'.",
+            422,
+        )
+    if end_dt - start_dt > MAX_METRICS_WINDOW:
+        raise ApiError(
+            "INVALID_RANGE",
+            "Requested window exceeds the 7-day maximum; narrow 'start'/'end'.",
+            422,
+        )
+    stmt = (
+        select(Metric)
+        .options(selectinload(Metric.volumes))
+        .where(
+            Metric.device_id == device.id,
+            Metric.recorded_at >= start_dt,
+            Metric.recorded_at < end_dt,
+        )
+    )
+    if cursor is not None:
+        cursor_time, cursor_id = _decode_cursor(cursor)
+        cursor_time = _as_comparable(db, cursor_time)
+        stmt = stmt.where(
+            or_(
+                Metric.recorded_at < cursor_time,
+                and_(Metric.recorded_at == cursor_time, Metric.id < cursor_id),
+            )
+        )
+    stmt = stmt.order_by(Metric.recorded_at.desc(), Metric.id.desc()).limit(limit + 1)
+    rows = list(db.scalars(stmt))
+    has_more = len(rows) > limit
+    page_rows = rows[:limit]
+    items = [
+        MetricOut(
+            id=row.id,
+            recorded_at=row.recorded_at,
+            agent_timestamp=row.agent_timestamp,
+            cpu_percent=row.cpu_percent,
+            memory_percent=row.memory_percent,
+            memory_used_bytes=row.memory_used_bytes,
+            memory_total_bytes=row.memory_total_bytes,
+            disk_percent=row.disk_percent,
+            disk_used_bytes=row.disk_used_bytes,
+            disk_total_bytes=row.disk_total_bytes,
+            volumes=[
+                MetricVolumeOut.model_validate(volume)
+                for volume in sorted(row.volumes, key=lambda volume: volume.label)
+            ],
+        )
+        for row in page_rows
+    ]
+    next_cursor = _encode_cursor(page_rows[-1].recorded_at, page_rows[-1].id) if has_more else None
+    return MetricsHistoryOut(items=items, next_cursor=next_cursor)

@@ -261,3 +261,43 @@ class HeartbeatIn(BaseModel):
 class HeartbeatOut(BaseModel):
     accepted: bool
     server_time: datetime
+
+
+class MetricVolumeOut(BaseModel):
+    """Per-volume disk detail for one stored heartbeat (M6 read model)."""
+
+    label: str
+    disk_percent: float
+    used_bytes: int
+    total_bytes: int
+
+    model_config = {"from_attributes": True}
+
+
+class MetricOut(BaseModel):
+    """One stored heartbeat row with server-recorded timeline (M6 read model).
+
+    Only dashboard fields are serialized: no agent credentials, token
+    hashes, session tokens, or audit metadata ever appear here.
+    """
+
+    id: int
+    recorded_at: datetime
+    agent_timestamp: datetime | None
+    cpu_percent: float
+    memory_percent: float
+    memory_used_bytes: int | None
+    memory_total_bytes: int | None
+    disk_percent: float | None
+    disk_used_bytes: int | None
+    disk_total_bytes: int | None
+    volumes: list[MetricVolumeOut] = Field(default_factory=list)
+
+    model_config = {"from_attributes": True}
+
+
+class MetricsHistoryOut(BaseModel):
+    """Keyset-paginated metric history, newest first."""
+
+    items: list[MetricOut]
+    next_cursor: str | None = None

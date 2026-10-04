@@ -52,9 +52,18 @@ Record date, context, decision, and consequences for new decisions.
 - Heartbeat rate limiting is deferred to M9.
 - Consequences: agents can now enroll and submit telemetry, but there is still no telemetry-history endpoint, dashboard, alerts, or incidents (M6/M7); per the dual-boot note, each heartbeat reports the currently running OS, so stored platform/version tracks the latest reporter.
 
+## ADR-010 — M6 metric history, presence thresholds, and dashboard without new dependencies
+**Status:** Accepted (M6). Implemented in `services/api` (`routers/devices.py` history endpoint, `schemas.py` dashboard read models; `0001`/`0002`/`0003` untouched, no new migration) and `apps/web` (`lib/api.ts`, `lib/status.ts`, `/login`, `/devices`, `/devices/[id]`, hand-rolled SVG charts), tested with 14 history tests plus a full-suite regression, and verified live against PostgreSQL 16.
+- Proposed presence thresholds (display only, computed from server-recorded `last_seen_at`, not browser fetch time): `never_seen` when no heartbeat exists; `online` when age ≤ 120s; `stale` when 120s < age ≤ 600s; `offline` when age > 600s. Boundaries are inclusive on the fresher side so every age maps to exactly one status; the rule is a pure function for deterministic testing. These are proposed application thresholds, not measurements of agent health, and the backend computes no status — it only serves timestamps.
+- Keyset pagination with stable ordering (`recorded_at` DESC, `id` DESC): newly arriving heartbeats never shift or duplicate pages, unlike offset paging. Window (default 24h, max 7d) and page size (default 200, max 500) are bounded server-side; every bound violation is a contract-shaped 422.
+- Reused index, no migration: the `(device_id, recorded_at)` index from `0003` serves the history range scan — confirmed with `EXPLAIN` on PostgreSQL 16 (`Index Scan Backward using ix_metrics_device_recorded`). Released migrations stay untouched.
+- SVG charts, no new dependencies: CPU/memory/volume history renders with hand-rolled SVG (no chart library, no Tailwind/Shadcn/Lucide — the M1 shell has none installed). Null samples break the line instead of plotting as zero; charts carry text summaries for assistive tech; ranges are 1h/6h/24h/7d with keyset follow-up capped at 5×500 rows and a visible truncation note.
+- Inventory-count limitation: the API exposes no device counts endpoint, and fetching an unbounded inventory just for totals is rejected. The overview computes presence counts from a bounded client inventory (pages of 100, capped at 2000 devices, same lab/active scope) and says so in the UI when the cap binds; status filtering runs over that loaded inventory while other filters stay server-side. A server-side counts endpoint is the future fix if fleets outgrow the cap.
+- Consequences: the dashboard is read-only (no remote control, alerts, or incidents — still M7+); 30s polling with abort/cleanup and stale-response guards; history responses exclude all secrets by construction (dashboard-only schemas).
+
 ## Open decisions
 - Actual lab OS/version and PC count.
 - Internal LAN versus cloud.
-- Sampling interval and stale/offline thresholds.
+- Sampling interval and stale/offline thresholds (M6 proposes display thresholds in ADR-010: online ≤120s, stale ≤600s; agent send interval and server-side alerting thresholds still open).
 - College approval and permitted metrics.
-- Retention policy.
+- Retention policy (still open; the history endpoint caps windows at 7 days but no downsampling/deletion job exists).

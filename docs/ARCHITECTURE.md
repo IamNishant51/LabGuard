@@ -7,7 +7,7 @@
 4. Agent collects approved metrics and initiates an outbound HTTP request.
 5. FastAPI authenticates the token, resolves its device association, validates payload, and writes telemetry/last-seen in a transaction.
 6. API evaluates thresholds and deduplicates alerts.
-7. Next.js dashboard polls the API and displays persisted data.
+7. Next.js dashboard polls the API and displays persisted data: `/devices` lists visible devices with presence derived from `last_seen_at`, and `/devices/[id]` reads bounded history from `GET /api/v1/devices/{device_id}/metrics` (human session, lab-visible only, keyset pages newest-first with volumes eager-loaded) and renders SVG charts. No alerts/incidents exist yet, so step 6 is a no-op and step 8 is future work.
 8. Staff manage alerts/incidents; server checks permissions and writes audit events.
 
 ## Topology
@@ -47,6 +47,7 @@ Use server time and `last_seen_at`:
 - `stale`: beyond online threshold but within offline threshold.
 - `offline`: beyond offline threshold.
 Thresholds are configuration and tested at exact boundaries. UI may use “Delayed” and “Not reporting” to avoid claiming an exact cause.
+M6 implements the proposed display thresholds (ADR-010) in the web app only: `never_seen` (no heartbeat), `online` (age ≤ 120s), `stale` (120s < age ≤ 600s), `offline` (age > 600s), computed from server-recorded `last_seen_at`. The API computes no status; there is no thresholds table and no scheduler yet (one documented mechanism only, per Boundaries).
 
 ## Performance
 Index device/lab/status lookups, `(device_id, recorded_at DESC)`, and alert/incident status plus created time as needed. Paginate lists and bound chart time ranges. Start dashboard polling at 15–30 seconds and tune with tests. For 60 PCs reporting every 30 seconds, expect about 172,800 reports/day; define retention/downsampling before scaling. Do not add Redis/Kafka/Kubernetes without measured need.
