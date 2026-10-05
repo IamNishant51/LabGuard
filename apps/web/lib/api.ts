@@ -196,7 +196,220 @@ export const api = {
       query: params,
     });
   },
+  alerts(params: AlertFilters = {}, signal?: AbortSignal): Promise<PageOut<AlertOut>> {
+    return request<PageOut<AlertOut>>("GET", "/api/v1/alerts", undefined, {
+      signal,
+      query: params,
+    });
+  },
+  alert(id: string, signal?: AbortSignal): Promise<AlertOut> {
+    return request<AlertOut>("GET", `/api/v1/alerts/${id}`, undefined, { signal });
+  },
+  acknowledgeAlert(id: string, signal?: AbortSignal): Promise<AlertOut> {
+    return request<AlertOut>("POST", `/api/v1/alerts/${id}/acknowledge`, undefined, {
+      signal,
+    });
+  },
+  resolveAlert(id: string, signal?: AbortSignal): Promise<AlertOut> {
+    return request<AlertOut>("POST", `/api/v1/alerts/${id}/resolve`, undefined, {
+      signal,
+    });
+  },
+  alertRules(
+    params: { lab_id?: string; is_enabled?: boolean; page?: number; page_size?: number } = {},
+    signal?: AbortSignal
+  ): Promise<PageOut<AlertRuleOut>> {
+    return request<PageOut<AlertRuleOut>>("GET", "/api/v1/alert-rules", undefined, {
+      signal,
+      query: params,
+    });
+  },
+  alertRule(id: string, signal?: AbortSignal): Promise<AlertRuleOut> {
+    return request<AlertRuleOut>("GET", `/api/v1/alert-rules/${id}`, undefined, {
+      signal,
+    });
+  },
+  createAlertRule(payload: AlertRuleCreate, signal?: AbortSignal): Promise<AlertRuleOut> {
+    return request<AlertRuleOut>("POST", "/api/v1/alert-rules", payload, { signal });
+  },
+  updateAlertRule(
+    id: string,
+    payload: AlertRuleUpdate,
+    signal?: AbortSignal
+  ): Promise<AlertRuleOut> {
+    return request<AlertRuleOut>("PATCH", `/api/v1/alert-rules/${id}`, payload, {
+      signal,
+    });
+  },
+  incidents(
+    params: IncidentFilters = {},
+    signal?: AbortSignal
+  ): Promise<PageOut<IncidentOut>> {
+    return request<PageOut<IncidentOut>>("GET", "/api/v1/incidents", undefined, {
+      signal,
+      query: params,
+    });
+  },
+  incident(id: string, signal?: AbortSignal): Promise<IncidentDetailOut> {
+    return request<IncidentDetailOut>("GET", `/api/v1/incidents/${id}`, undefined, {
+      signal,
+    });
+  },
+  createIncident(payload: IncidentCreate, signal?: AbortSignal): Promise<IncidentDetailOut> {
+    return request<IncidentDetailOut>("POST", "/api/v1/incidents", payload, { signal });
+  },
+  attachAlert(
+    incidentId: string,
+    alertId: string,
+    signal?: AbortSignal
+  ): Promise<IncidentDetailOut> {
+    return request<IncidentDetailOut>(
+      "POST",
+      `/api/v1/incidents/${incidentId}/alerts`,
+      { alert_id: alertId },
+      { signal }
+    );
+  },
+  acknowledgeIncident(id: string, signal?: AbortSignal): Promise<IncidentDetailOut> {
+    return request<IncidentDetailOut>("POST", `/api/v1/incidents/${id}/acknowledge`, undefined, {
+      signal,
+    });
+  },
+  resolveIncident(
+    id: string,
+    resolutionNotes?: string,
+    signal?: AbortSignal
+  ): Promise<IncidentDetailOut> {
+    const body = resolutionNotes ? { resolution_notes: resolutionNotes } : undefined;
+    return request<IncidentDetailOut>("POST", `/api/v1/incidents/${id}/resolve`, body, {
+      signal,
+    });
+  },
 };
+
+/** M7 shared enums (backend `Severity` / `AlertState`, exact values). */
+export const SEVERITIES = ["info", "warning", "critical"] as const;
+export type Severity = (typeof SEVERITIES)[number];
+export const ALERT_STATES = ["open", "acknowledged", "resolved"] as const;
+export type AlertState = (typeof ALERT_STATES)[number];
+/** Alert-rule enums (backend `AlertMetric` / `AlertOperator`, exact values). */
+export const ALERT_METRICS = ["cpu", "memory", "disk", "presence"] as const;
+export type AlertMetric = (typeof ALERT_METRICS)[number];
+export const ALERT_OPERATORS = ["gt"] as const;
+/** Presence threshold bounds in seconds (backend `MAX_PRESENCE_THRESHOLD_SECONDS`). */
+export const MAX_PRESENCE_THRESHOLD_SECONDS = 2592000;
+export const MAX_CONSECUTIVE_SAMPLES = 10;
+export const MAX_RULE_NAME_LEN = 100;
+
+export interface AlertRuleOut {
+  id: string;
+  lab_id: string;
+  device_id: string | null;
+  name: string;
+  metric: string;
+  operator: string;
+  threshold: number;
+  consecutive_samples: number;
+  severity: string;
+  is_enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One alert instance (M7.3 `AlertOut`). `resolved_by` null with
+ *  `resolved_at` set means evaluation auto-resolved on recovery. */
+export interface AlertOut {
+  id: string;
+  rule_id: string;
+  lab_id: string;
+  device_id: string;
+  triggered_value: number | null;
+  threshold: number;
+  severity: string;
+  state: string;
+  opened_at: string;
+  acknowledged_at: string | null;
+  acknowledged_by: string | null;
+  resolved_at: string | null;
+  resolved_by: string | null;
+  updated_at: string;
+}
+
+export interface IncidentOut {
+  id: string;
+  lab_id: string;
+  title: string;
+  description: string | null;
+  severity: string;
+  state: string;
+  alert_count: number;
+  acknowledged_at: string | null;
+  acknowledged_by: string | null;
+  resolved_at: string | null;
+  resolved_by: string | null;
+  resolution_notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Incident with attached alerts, oldest attachment first (M7.4). */
+export interface IncidentDetailOut extends IncidentOut {
+  alerts: AlertOut[];
+}
+
+export interface AlertFilters {
+  [key: string]: string | number | boolean | undefined | null;
+  lab_id?: string;
+  device_id?: string;
+  rule_id?: string;
+  state?: string;
+  severity?: string;
+  page?: number;
+  page_size?: number;
+}
+
+export interface IncidentFilters {
+  [key: string]: string | number | boolean | undefined | null;
+  lab_id?: string;
+  device_id?: string;
+  state?: string;
+  severity?: string;
+  page?: number;
+  page_size?: number;
+}
+
+/** Create an alert rule (M7.2 `AlertRuleIn`): device_id null watches the whole lab. */
+export interface AlertRuleCreate {
+  lab_id: string;
+  device_id?: string;
+  name: string;
+  metric: string;
+  operator?: string;
+  threshold: number;
+  consecutive_samples?: number;
+  severity?: string;
+  is_enabled?: boolean;
+}
+
+/** Update a rule (M7.2 `AlertRulePatch`): only provided fields change.
+ *  `device_id` is set-only (the backend ignores null); metric/operator/lab
+ *  are immutable. There is no delete endpoint. */
+export interface AlertRuleUpdate {
+  name?: string;
+  device_id?: string;
+  threshold?: number;
+  consecutive_samples?: number;
+  severity?: string;
+  is_enabled?: boolean;
+}
+
+export interface IncidentCreate {
+  lab_id: string;
+  title: string;
+  description?: string;
+  severity: string;
+  alert_ids: string[];
+}
 
 /** Parse a server timestamp. Naive values are UTC (server stores UTC). */
 export function parseServerTime(value: string | null): number | null {

@@ -47,6 +47,15 @@ export default function TopBar() {
           <Link href="/devices" aria-current={pathname?.startsWith("/devices") ? "page" : undefined}>
             Devices
           </Link>
+          <Link href="/alerts" aria-current={pathname?.startsWith("/alerts") ? "page" : undefined}>
+            Alerts
+          </Link>
+          <Link href="/alert-rules" aria-current={pathname?.startsWith("/alert-rules") ? "page" : undefined}>
+            Alert rules
+          </Link>
+          <Link href="/incidents" aria-current={pathname?.startsWith("/incidents") ? "page" : undefined}>
+            Incidents
+          </Link>
           <Link href="/health" aria-current={pathname === "/health" ? "page" : undefined}>
             API health
           </Link>

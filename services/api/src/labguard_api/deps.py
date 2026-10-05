@@ -16,15 +16,21 @@ from sqlalchemy.orm import Session
 from labguard_api.database import get_db
 from labguard_api.errors import (
     ApiError,
+    alert_not_found,
+    alert_rule_not_found,
     device_not_found,
     device_unauthenticated,
     forbidden,
+    incident_not_found,
     lab_not_found,
     unauthenticated,
 )
 from labguard_api.models import (
     AgentCredential,
+    Alert,
+    AlertRule,
     Device,
+    Incident,
     Lab,
     LabMembership,
     Role,
@@ -132,6 +138,62 @@ def require_lab_manager(db: Db, user: CurrentUser, lab_id: object) -> Lab:
     if role != Role.ADMIN:
         raise forbidden("Only lab managers may perform this action.")
     return lab
+
+
+def require_lab_operator(db: Db, user: CurrentUser, lab_id: object) -> Lab:
+    """Global admins and lab members with the staff or admin role (M7).
+
+    Viewers may read alerts/incidents but cannot change them; members
+    without any membership get the same 404 as for a missing lab so
+    membership cannot be probed via operator-only endpoints.
+    """
+    lab = db.get(Lab, lab_id)
+    if lab is None or not lab.is_active:
+        raise lab_not_found()
+    if user.role == Role.ADMIN:
+        return lab
+    role = membership_role(db, user.id, lab.id)
+    if role is None:
+        raise lab_not_found()
+    if role not in (Role.ADMIN, Role.STAFF):
+        raise forbidden("Only lab operators may perform this action.")
+    return lab
+
+
+def get_visible_alert_rule(db: Db, user: CurrentUser, rule_id: object) -> AlertRule:
+    """Return the rule iff the caller may see its lab; otherwise 404."""
+    rule = db.get(AlertRule, rule_id)
+    if rule is None:
+        raise alert_rule_not_found()
+    try:
+        get_visible_lab(db, user, rule.lab_id)
+    except ApiError:
+        raise alert_rule_not_found()
+    return rule
+
+
+def get_visible_alert(db: Db, user: CurrentUser, alert_id: object) -> Alert:
+    """Return the alert iff the caller may see its lab; otherwise 404."""
+    alert = db.get(Alert, alert_id)
+    if alert is None:
+        raise alert_not_found()
+    try:
+        get_visible_lab(db, user, alert.lab_id)
+    except ApiError:
+        raise alert_not_found()
+    return alert
+
+
+def get_visible_incident(db: Db, user: CurrentUser, incident_id: object) -> Incident:
+    """Return the incident iff the caller may see its lab; otherwise 404."""
+    incident = db.get(Incident, incident_id)
+    if incident is None:
+        raise incident_not_found()
+    try:
+        get_visible_lab(db, user, incident.lab_id)
+    except ApiError:
+        raise incident_not_found()
+    return incident
 
 
 def client_ip(request: Request) -> str | None:

@@ -7,8 +7,8 @@
 4. Agent collects approved metrics and initiates an outbound HTTP request.
 5. FastAPI authenticates the token, resolves its device association, validates payload, and writes telemetry/last-seen in a transaction.
 6. API evaluates thresholds and deduplicates alerts.
-7. Next.js dashboard polls the API and displays persisted data: `/devices` lists visible devices with presence derived from `last_seen_at`, and `/devices/[id]` reads bounded history from `GET /api/v1/devices/{device_id}/metrics` (human session, lab-visible only, keyset pages newest-first with volumes eager-loaded) and renders SVG charts. No alerts/incidents exist yet, so step 6 is a no-op and step 8 is future work.
-8. Staff manage alerts/incidents; server checks permissions and writes audit events.
+7. Next.js dashboard polls the API and displays persisted data: `/devices` lists visible devices with presence derived from `last_seen_at`, and `/devices/[id]` reads bounded history from `GET /api/v1/devices/{device_id}/metrics` (human session, lab-visible only, keyset pages newest-first with volumes eager-loaded) and renders SVG charts. Alert evaluation (step 6) is live since M7.3; alert/incident dashboard UI is still future work.
+8. Staff manage alerts/incidents; server checks permissions and writes audit events. Incident grouping is live since M7.4 (create from same-lab alerts, attach, acknowledge, resolve); incident/dashboard UI is still future work.
 
 ## Topology
 `Lab PC + Python agent -> HTTPS/LAN -> FastAPI -> PostgreSQL -> Next.js dashboard`
@@ -47,10 +47,10 @@ Use server time and `last_seen_at`:
 - `stale`: beyond online threshold but within offline threshold.
 - `offline`: beyond offline threshold.
 Thresholds are configuration and tested at exact boundaries. UI may use “Delayed” and “Not reporting” to avoid claiming an exact cause.
-M6 implements the proposed display thresholds (ADR-010) in the web app only: `never_seen` (no heartbeat), `online` (age ≤ 120s), `stale` (120s < age ≤ 600s), `offline` (age > 600s), computed from server-recorded `last_seen_at`. The API computes no status; there is no thresholds table and no scheduler yet (one documented mechanism only, per Boundaries).
+M6 implements the proposed display thresholds (ADR-010) in the web app only: `never_seen` (no heartbeat), `online` (age ≤ 120s), `stale` (120s < age ≤ 600s), `offline` (age > 600s), computed from server-recorded `last_seen_at`. The API computes no status; there is no thresholds table. M7.3 adds the one documented presence mechanism (per Boundaries): `POST /api/v1/alerts/presence-sweep` evaluates per-rule presence thresholds (rule `threshold` seconds vs heartbeat age, never-seen counts as breached) for active devices; heartbeats also recover presence alerts on arrival. No background scheduler or task queue exists.
 
 ## Performance
-Index device/lab/status lookups, `(device_id, recorded_at DESC)`, and alert/incident status plus created time as needed. Paginate lists and bound chart time ranges. Start dashboard polling at 15–30 seconds and tune with tests. For 60 PCs reporting every 30 seconds, expect about 172,800 reports/day; define retention/downsampling before scaling. Do not add Redis/Kafka/Kubernetes without measured need.
+Index device/lab/status lookups, `(device_id, recorded_at DESC)`, and alert/incident status plus created time as needed. M7.3 evaluation reuses the `(device_id, recorded_at)` index and the `ix_alerts_*_state` / `uq_alerts_rule_device_active` indexes — no new migration. M7.4 incident reads reuse `ix_incidents_lab_state`, `ix_incident_alerts_alert`, and the `uq_incident_alerts_pair` constraint — no new migration. Paginate lists and bound chart time ranges. Start dashboard polling at 15–30 seconds and tune with tests. For 60 PCs reporting every 30 seconds, expect about 172,800 reports/day; define retention/downsampling before scaling. Do not add Redis/Kafka/Kubernetes without measured need.
 
 ## Deployment modes
 - **Primary recommendation: college LAN.** Run the API and database on an approved, always-on college server or designated lab machine with a stable internal IP/DNS name. Ethernet-connected PCs send outbound requests to it. Internet access is not required for telemetry, but updates and package installation may need internet access or an approved offline process.

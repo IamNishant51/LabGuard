@@ -139,7 +139,17 @@ main {
   }
   .topbar-inner {
     padding: 0 16px;
-    gap: 12px;
+    gap: 8px;
+  }
+  .topbar nav {
+    gap: 2px;
+  }
+  .topbar nav a {
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+  .topbar-user span {
+    display: none;
   }
 }
 
@@ -251,6 +261,64 @@ h2 {
   color: var(--muted);
 }
 
+.badge-state-open {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.badge-state-acknowledged {
+  color: var(--warning);
+  border-color: var(--warning);
+}
+
+.badge-state-resolved {
+  color: var(--success);
+  border-color: var(--success);
+}
+
+.badge-severity-info {
+  color: var(--muted);
+}
+
+.badge-severity-warning {
+  color: var(--warning);
+  border-color: var(--warning);
+}
+
+.badge-severity-critical {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.detail-list {
+  display: grid;
+  grid-template-columns: minmax(140px, 220px) 1fr;
+  gap: 8px 16px;
+  margin: 16px 0;
+}
+
+.detail-list dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.detail-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pre-wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+
 .table-wrap {
   overflow-x: auto;
   background: var(--surface);
@@ -312,7 +380,8 @@ table.grid th {
 input[type="text"],
 input[type="email"],
 input[type="password"],
-select {
+select,
+textarea {
   font: inherit;
   font-size: 14px;
   color: var(--fg);

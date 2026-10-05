@@ -1,5 +1,6 @@
 """Migration tests: 0001 builds the M2 schema, 0002 adds M3 audit logs,
-0003 adds M4 enrollment credentials and heartbeat metrics."""
+0003 adds M4 enrollment credentials and heartbeat metrics, 0004 adds M7
+alert rules, alerts, incidents, and incident links."""
 
 import os
 
@@ -91,6 +92,44 @@ def test_m4_migration_adds_reversible_enrollment_tables(tmp_path) -> None:
                     "audit_logs"} <= tables
             command.upgrade(cfg, "head")
             assert {"agent_credentials", "metrics", "metric_volumes"} <= _tables(db_file)
+        finally:
+            command.downgrade(cfg, "base")
+    finally:
+        del os.environ["DATABASE_URL"]
+
+
+def test_m7_migration_adds_reversible_alert_tables(tmp_path) -> None:
+    db_file = tmp_path / "migrate-m7-test.db"
+    os.environ["DATABASE_URL"] = f"sqlite:///{db_file}"
+    try:
+        cfg = Config(os.path.join(API_DIR, "alembic.ini"))
+        cfg.set_main_option("script_location", os.path.join(API_DIR, "alembic"))
+        command.upgrade(cfg, "head")
+        try:
+            engine = create_engine(f"sqlite:///{db_file}")
+            tables = set(inspect(engine).get_table_names())
+            assert {"alert_rules", "alerts", "incidents", "incident_alerts"} <= tables
+            assert {
+                c["name"] for c in inspect(engine).get_columns("alert_rules")
+            } == {
+                "id", "lab_id", "device_id", "name", "metric", "operator",
+                "threshold", "consecutive_samples", "severity", "is_enabled",
+                "created_at", "updated_at",
+            }
+            assert {
+                c["name"] for c in inspect(engine).get_columns("alerts")
+            } == {
+                "id", "rule_id", "lab_id", "device_id", "triggered_value",
+                "threshold", "severity", "state", "opened_at", "acknowledged_at",
+                "acknowledged_by", "resolved_at", "resolved_by", "updated_at",
+            }
+            command.downgrade(cfg, "0003_m4_enrollment_heartbeat")
+            tables = _tables(db_file)
+            assert not {"alert_rules", "alerts", "incidents", "incident_alerts"} & tables
+            assert {"users", "labs", "lab_memberships", "devices", "user_sessions",
+                    "audit_logs", "agent_credentials", "metrics", "metric_volumes"} <= tables
+            command.upgrade(cfg, "head")
+            assert {"alert_rules", "alerts", "incidents", "incident_alerts"} <= _tables(db_file)
         finally:
             command.downgrade(cfg, "base")
     finally:

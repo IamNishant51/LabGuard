@@ -1,4 +1,4 @@
-"""Audit-event writer (M3 device lifecycle; M4 credential lifecycle).
+"""Audit-event writer (M3 device lifecycle; M4 credential lifecycle; M7 alerts).
 
 Writers run inside the request transaction via the shared session, so an
 audit row commits exactly when the change it describes commits. Metadata
@@ -33,9 +33,41 @@ DEVICE_ACTIONS = frozenset(
     }
 )
 
+ALERT_RULE_CREATED = "alert_rule.created"
+ALERT_RULE_UPDATED = "alert_rule.updated"
+ALERT_RULE_ENABLED = "alert_rule.enabled"
+ALERT_RULE_DISABLED = "alert_rule.disabled"
+ALERT_ACKNOWLEDGED = "alert.acknowledged"
+ALERT_RESOLVED = "alert.resolved"
+INCIDENT_CREATED = "incident.created"
+INCIDENT_UPDATED = "incident.updated"
+INCIDENT_ACKNOWLEDGED = "incident.acknowledged"
+INCIDENT_RESOLVED = "incident.resolved"
+INCIDENT_ALERT_ATTACHED = "incident.alert_attached"
+
+ALERT_ACTIONS = frozenset(
+    {
+        ALERT_RULE_CREATED,
+        ALERT_RULE_UPDATED,
+        ALERT_RULE_ENABLED,
+        ALERT_RULE_DISABLED,
+        ALERT_ACKNOWLEDGED,
+        ALERT_RESOLVED,
+        INCIDENT_CREATED,
+        INCIDENT_UPDATED,
+        INCIDENT_ACKNOWLEDGED,
+        INCIDENT_RESOLVED,
+        INCIDENT_ALERT_ATTACHED,
+    }
+)
+
+ALL_ACTIONS = DEVICE_ACTIONS | ALERT_ACTIONS
+
 # Never secrets, tokens, hashes, or free-form user input beyond the values below.
 # ``credential_id`` is a non-secret UUID identifying which credential row an
-# enrollment/revocation event refers to.
+# enrollment/revocation event refers to. M7 ids (``rule_id``, ``alert_id``,
+# ``incident_id``) are likewise non-secret UUIDs; ``name``/``title`` are
+# short staff-supplied labels, never telemetry or credentials.
 METADATA_KEYS = frozenset(
     {
         "hostname",
@@ -46,6 +78,15 @@ METADATA_KEYS = frozenset(
         "is_active",
         "changed",
         "credential_id",
+        "rule_id",
+        "alert_id",
+        "incident_id",
+        "name",
+        "title",
+        "metric",
+        "threshold",
+        "severity",
+        "state",
     }
 )
 
@@ -78,7 +119,7 @@ def record_audit(
     metadata: Mapping[str, Any] | None = None,
 ) -> AuditLog:
     """Append one audit row to the current transaction (flush, no commit)."""
-    if action not in DEVICE_ACTIONS:
+    if action not in ALL_ACTIONS:
         raise ValueError(f"Unknown audit action: {action!r}.")
     row = AuditLog(
         actor_user_id=actor.id if actor is not None else None,

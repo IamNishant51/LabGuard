@@ -40,6 +40,56 @@ def device_not_found() -> ApiError:
     return ApiError("DEVICE_NOT_FOUND", "The requested device was not found.", 404)
 
 
+def alert_rule_not_found() -> ApiError:
+    # Same masking rule as labs/devices: missing or simply not visible to
+    # the caller all read as "not found".
+    return ApiError(
+        "ALERT_RULE_NOT_FOUND", "The requested alert rule was not found.", 404
+    )
+
+
+def alert_not_found() -> ApiError:
+    return ApiError("ALERT_NOT_FOUND", "The requested alert was not found.", 404)
+
+
+def incident_not_found() -> ApiError:
+    return ApiError("INCIDENT_NOT_FOUND", "The requested incident was not found.", 404)
+
+
+def rule_device_mismatch() -> ApiError:
+    return ApiError(
+        "RULE_DEVICE_MISMATCH",
+        "The device does not belong to the rule's lab.",
+        422,
+    )
+
+
+def invalid_threshold(message: str = "Threshold is out of range for this metric.") -> ApiError:
+    return ApiError("INVALID_THRESHOLD", message, 422)
+
+
+def invalid_filter(message: str = "Query filter value is not valid.") -> ApiError:
+    return ApiError("INVALID_FILTER", message, 422)
+
+
+def invalid_consecutive_samples(
+    message: str = "Presence rules evaluate a single heartbeat age.",
+) -> ApiError:
+    return ApiError("INVALID_CONSECUTIVE_SAMPLES", message, 422)
+
+
+def invalid_transition(message: str = "This state transition is not allowed.") -> ApiError:
+    return ApiError("INVALID_STATE_TRANSITION", message, 409)
+
+
+def already_attached() -> ApiError:
+    return ApiError(
+        "ALERT_ALREADY_ATTACHED",
+        "This alert is already attached to the incident.",
+        409,
+    )
+
+
 def device_unauthenticated() -> ApiError:
     # Uniform response for every device-credential failure (unknown,
     # revoked, expired, or bound to a disabled device/lab): callers

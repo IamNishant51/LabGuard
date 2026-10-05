@@ -87,7 +87,7 @@ Request: `{ "platform": "Windows|null", "agent_version": "0.4.0|null", "agent_ti
 Effect (single transaction): inserts one `metrics` row plus its `metric_volumes` rows, stamps `devices.last_seen_at` and `agent_credentials.last_used_at` from the server clock (`recorded_at`), and refreshes the device's reported `platform`/`agent_version` when supplied (each heartbeat reports the currently running OS). Heartbeats write no audit rows.
 Responses: `200` `{ "accepted": true, "server_time": "<utc-iso>" }`; `401` `UNAUTHENTICATED` with message `Invalid or revoked device credential.` for missing, unknown, revoked, or expired tokens and for credentials bound to deactivated devices or inactive labs (identical response in all cases); `422` for invalid payload. Heartbeat rate limiting is deferred to M9.
 
-Telemetry history is implemented in M6 below; dashboard summary, alerts, and incidents remain future work (see Dashboard and maintenance — Planned).
+Telemetry history is implemented in M6 below; alerts (M7.3) and incidents (M7.4) are implemented; dashboard summary, incident update, and CSV export remain future work (see Dashboard and maintenance — Planned).
 
 ### Heartbeat example
 Identity fields in the body are ignored; the bearer token decides the device:
@@ -130,19 +130,23 @@ Errors: `401` unauthenticated; `404` `DEVICE_NOT_FOUND` for missing/invisible de
 - `POST /api/v1/devices/{device_id}/revoke-agent` — Implemented (M4)
 - `POST /api/v1/agent/heartbeat` — Implemented (M4)
 - `GET /api/v1/devices/{device_id}/metrics` — Implemented (M6: bounded history, keyset pagination, dashboard-only fields)
+- `GET /api/v1/alerts` — Implemented (M7.3: lab/device/rule/state/severity filters, offset pages newest-first, lab-masked)
+- `GET /api/v1/alerts/{alert_id}` — Implemented (M7.3, lab-masked)
+- `POST /api/v1/alerts/{alert_id}/acknowledge` — Implemented (M7.3, operator+)
+- `POST /api/v1/alerts/{alert_id}/resolve` — Implemented (M7.3, operator+, manual stamp)
+- `POST /api/v1/alerts/presence-sweep` — Implemented (M7.3: lab-scoped operator sweep, unscoped admin-only; returns counts)
+- `POST /api/v1/incidents` — Implemented (M7.4: create from 1–100 same-lab alerts, operator+, transactional, lab-masked)
+- `GET /api/v1/incidents` — Implemented (M7.4: lab/device/state/severity filters, offset pages newest-first, lab-masked)
+- `GET /api/v1/incidents/{incident_id}` — Implemented (M7.4: detail with attached alerts, lab-masked)
+- `POST /api/v1/incidents/{incident_id}/alerts` — Implemented (M7.4: attach one same-lab alert, operator+)
+- `POST /api/v1/incidents/{incident_id}/acknowledge` — Implemented (M7.4, operator+)
+- `POST /api/v1/incidents/{incident_id}/resolve` — Implemented (M7.4, operator+, optional notes)
 
 Raw enrollment token is returned once only.
 
 ## Dashboard and maintenance — Planned
 - `GET /api/v1/dashboard/summary`
-- `GET /api/v1/alerts?status=open&lab_id=...&page=...`
-- `POST /api/v1/alerts/{alert_id}/acknowledge`
-- `POST /api/v1/alerts/{alert_id}/resolve`
-- `GET /api/v1/incidents?status=...&page=...`
-- `POST /api/v1/incidents`
-- `GET /api/v1/incidents/{incident_id}`
 - `PATCH /api/v1/incidents/{incident_id}`
-- `POST /api/v1/incidents/{incident_id}/resolve`
 - `GET /api/v1/reports/incidents.csv`
 
 ## Pagination
@@ -150,11 +154,11 @@ Use `{ "items": [], "page": 1, "page_size": 25, "total": 0 }`. Bound page size (
 
 ## Errors
 Use `{ "error": { "code": "DEVICE_NOT_FOUND", "message": "The requested device was not found." } }`. Never expose stack traces, SQL, filesystem paths, internal hostnames, or secrets.
-Implemented (M2) error codes: `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `LAB_NOT_FOUND` (404), `USER_NOT_FOUND` (404), `BOOTSTRAP_CLOSED` (403), `LAB_EXISTS` (409), `RATE_LIMITED` (429). Implemented (M3) error codes: `DEVICE_NOT_FOUND` (404, also used to mask devices the caller may not see), `DEVICE_EXISTS` (409). Implemented (M4) error codes: `TOKEN_COLLISION` (503, enrollment issuance only — retry issuance). Device heartbeat auth reuses `UNAUTHENTICATED` (401) with the message `Invalid or revoked device credential.` for all credential failures. Implemented (M6) error codes: `INVALID_TIMESTAMP` (422), `INVALID_RANGE` (422), `INVALID_CURSOR` (422) — all on the metrics-history endpoint. FastAPI request-validation failures return `422`.
+Implemented (M2) error codes: `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `LAB_NOT_FOUND` (404), `USER_NOT_FOUND` (404), `BOOTSTRAP_CLOSED` (403), `LAB_EXISTS` (409), `RATE_LIMITED` (429). Implemented (M3) error codes: `DEVICE_NOT_FOUND` (404, also used to mask devices the caller may not see), `DEVICE_EXISTS` (409). Implemented (M4) error codes: `TOKEN_COLLISION` (503, enrollment issuance only — retry issuance). Device heartbeat auth reuses `UNAUTHENTICATED` (401) with the message `Invalid or revoked device credential.` for all credential failures. Implemented (M6) error codes: `INVALID_TIMESTAMP` (422), `INVALID_RANGE` (422), `INVALID_CURSOR` (422) — all on the metrics-history endpoint. Implemented (M7.2/M7.3) error codes: `ALERT_RULE_NOT_FOUND` (404, masked), `ALERT_NOT_FOUND` (404, masked), `RULE_DEVICE_MISMATCH` (422), `INVALID_THRESHOLD` (422), `INVALID_CONSECUTIVE_SAMPLES` (422), `INVALID_FILTER` (422, alert list filters), `INVALID_STATE_TRANSITION` (409, acknowledge/resolve). Implemented (M7.4) error codes: `INCIDENT_NOT_FOUND` (404, masked), `ALERT_ALREADY_ATTACHED` (409, duplicate or cross-incident attachment). FastAPI request-validation failures return `422`.
 
 ## Authorization
 Admin: all authorized resources and user/device administration.
 Staff: view authorized labs, manage alerts/incidents there.
 Viewer: read-only authorized labs.
 Enforce server-side, including cross-lab access checks.
-M2 implements the lab half of this: global admins see all active labs, other users only labs they belong to, lab management requires the lab `admin` role, and anything the caller may not see is 404 (see Labs above). M3 adds device register/list/get/patch under the same model — reads follow lab visibility, writes require lab managers, cross-lab access is 404-masked — but issues no device credentials. M4 adds enrollment-token issuance, credential revocation, and heartbeat bearer auth under the same manager-write model; alerts and incidents remain planned. M6 adds the human-session metrics-history read under the same device-visibility model — history reads never reveal whether an invisible device exists.
+M2 implements the lab half of this: global admins see all active labs, other users only labs they belong to, lab management requires the lab `admin` role, and anything the caller may not see is 404 (see Labs above). M3 adds device register/list/get/patch under the same model — reads follow lab visibility, writes require lab managers, cross-lab access is 404-masked — but issues no device credentials. M4 adds enrollment-token issuance, credential revocation, and heartbeat bearer auth under the same manager-write model; alerts and incidents remain planned. M6 adds the human-session metrics-history read under the same device-visibility model — history reads never reveal whether an invisible device exists. M7.2 adds alert-rule management (manager writes, member reads, masked 404s). M7.3 adds alert reads (member-visible), acknowledge/resolve (operator writes, masked 404s), and the presence sweep (lab-scoped operator, unscoped admin-only). M7.4 adds incident reads (member-visible), creation/attachment/acknowledge/resolve (operator writes, masked 404s, transactional creation).

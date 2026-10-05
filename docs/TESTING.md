@@ -20,6 +20,8 @@
 - Role and cross-lab access denied as expected.
 - Pagination bounds enforced.
 - M6 history: bounded start/end (default 24h, max 7d), page-size bounds, keyset cursor follow-up with stable `(recorded_at DESC, id DESC)` order, volume eager loading, equal-timestamp tie-break, lab-masked 404s, and a response-shape secrecy scan.
+- M7.3 alerts (`tests/test_alert_evaluator.py`, 15 tests; `tests/test_alerts.py`, 14 tests): pure `gt`/boundary/non-finite/null/unknown-operator semantics, consecutive-run counting with null and non-violation resets, presence age boundaries (never-seen/strict->/naive-UTC), heartbeat-driven lifecycle (false→none, <N→none, N→OPEN, sustain→same row, false→RESOLVED with NULL driver, re-breach→new row), null-break and reset sequences, rule relevance (lab-wide vs device-scoped vs other-metric vs disabled), ack/manual-resolve transitions and 409s, RBAC (viewer read-only, outsider masked, sweep scoping), list filters/pagination/`INVALID_FILTER`/malformed-UUID, presence sweep open/idempotency/recovery, heartbeat persistence with no alert-audit rows, and an alert-body secrecy scan. Verified live against PostgreSQL 16 (migration chain `0001`→`0004`, `alembic check` clean, partial-index dedup, sweep, audit actions).
+- M7.4 incidents (`tests/test_incidents.py`, 26 tests): creation from one/multiple alerts, cross-lab/nonexistent/duplicate/already-attached rejection, empty-list 422, viewer 403 vs operator/admin 201, rollback with no incident and no audit rows, list/detail shapes, lab/state/severity/device filters, pagination, cross-lab masking, viewer reads, GETs writing no audit, ack/resolve transitions with 409s and actor/timestamp/notes persistence, lifecycle RBAC, attach with duplicate/cross-incident/cross-lab/resolved-target rejection, resolved alerts staying linked, and incident audit/secret-free body scans. Verified live against PostgreSQL 16 (chain `0001`→`0004`, `alembic check` clean, pair-constraint dedup, cross-lab isolation, lifecycle, audit rows, transactional rollback, tz-aware timestamps).
 - CSV handles commas, quotes, newlines, and formula-leading cells safely.
 
 ## Agent cases
@@ -109,6 +111,126 @@ Use synthetic names such as `DEMO-PC-001`. Clearly label seeded demo data. Never
   still outstanding; the M6 dashboard caps (2000-device summary, 5x500 history
   rows, client-side status filter) and no-frontend-test-framework status are
   unchanged.
+
+## M7.5 final QA closeout (2026-10-05, Windows localhost QA)
+
+- QA environment: API on `http://localhost:8002` against the existing
+  scratch SQLite QA database (QA Lab A/B, `qa-pc-01/02/03`, QA users,
+  seeded alerts/incidents — reused, never recreated); frontend
+  `next dev --port 3002` with `NEXT_PUBLIC_API_BASE=http://localhost:8002`;
+  `CORS_ORIGINS` includes both `:3002` origins. No heartbeats were sent
+  during final QA, so the existing alert dataset was not disturbed.
+- Functional alerts/incidents QA: PASS — filters, combined filters,
+  scoped counts, empty states, detail pages, ack/resolve lifecycles with
+  double-transition 409s (`alert double-ack/resolve`, `incident
+  double-ack/resolve`, duplicate attach, attach-to-resolved), single- and
+  multi-alert incident creation, alert attachment, viewer browser RBAC,
+  viewer direct-mutation 403s, cross-lab masking 404s, open-redirect
+  protection. All verified live in the browser against the QA backend.
+- Responsive QA: PASS — `/alerts`, `/alerts/[id]`, `/incidents`,
+  `/incidents/[id]`, `/incidents/new` at 390px and 1440px with zero
+  page-level overflow (`scrollWidth === innerWidth` at both widths).
+  TopBar fix in `apps/web/app/globals.css` hides the username below
+  640px while keeping Log out visible; desktop username stays visible.
+- Keyboard QA: PASS — every control reachable and labelled (15 targets
+  on `/incidents/new`, 20 on `/alerts`), visible focus outline, working
+  skip link, no traps.
+- Accessibility QA: PASS — visible focus, labelled native controls,
+  skip link to `main#content`, state/severity as text (never color-only).
+- API failure/recovery (verified this run): stopped only the QA backend
+  (PID 13148, `:8002`; unrelated `:8000`/`:8001` untouched), reloaded
+  `/alerts`, observed the safe error "Could not verify sign-in. The API
+  is not reachable. Start the backend and reload." with no leakage in
+  UI, console (only `ERR_CONNECTION_REFUSED`), or network. Restarted
+  `:8002` (PID 27472) against the same QA database with `:3002` CORS;
+  `GET /api/v1/health` 200 via curl and browser `fetch`, `/alerts`
+  reloaded with the same session as QA Op A (staff) showing Lab A
+  alerts (1 open, 3 resolved) and no CORS/connection errors.
+- Security grep (verified this run, `apps/web`): no `localStorage` /
+  `sessionStorage` use (one comment documents tokens never touch
+  localStorage), no `Authorization`/`Bearer` headers (cookie session via
+  `credentials: "include"`), no `dangerouslySetInnerHTML`, no
+  `console.log`; `token`/`password`/`secret`/`hash` hits are only the
+  login form field, the login POST body, fetch credential mode, and
+  package-lock dependency names. No auth/session/agent token storage or
+  exposure, no hashes, no unsafe HTML.
+- Backend gates this run: `pytest tests/` 143 passed (1 pre-existing
+  third-party starlette `BlockingPortal` deprecation warning);
+  `ruff check .` clean; `mypy src` clean (19 files).
+- Frontend gates this run (Node v24.18.0): `npm run lint` no warnings
+  or errors; `npm run typecheck` clean; `npm run build` success with
+  all M7.5 routes (`/alerts`, `/alerts/[id]`, `/incidents`,
+  `/incidents/[id]`, `/incidents/new`). Only build note is the
+  pre-existing autoprefixer `end` vs `flex-end` CSS warning. Node 22
+  compatibility remains unverified in this environment.
+- Known limitation: the backend correctly enforces lab-scoped
+  membership roles, but the frontend's current `/me` representation
+  exposes the global role rather than lab membership roles, so frontend
+  mutation-control visibility cannot perfectly represent lab-level
+  permissions in every situation. Backend RBAC intentionally unchanged.
+
+## M7.6 alert-rule administration QA closeout (2026-10-05, Windows localhost QA)
+
+- QA environment: API on `http://localhost:8002` against a fresh scratch
+  SQLite QA database (migrations `0001`→`0004` applied via alembic; QA Lab
+  A/B, `qa-pc-01/02/03`, QA Admin/Staff/Viewer seeded for this run — 27
+  alert rules total: 3 named plus 24 `QA page rule NN` pagination seeds);
+  frontend `next dev --port 3002` with
+  `NEXT_PUBLIC_API_BASE=http://localhost:8002`; `CORS_ORIGINS` includes
+  both `:3002` origins. Unrelated `:8000`/`:8001`/`:3000` untouched. No
+  heartbeats were sent during QA, so no alert instances were generated.
+- Scope: single `/alert-rules` admin page (no separate detail route — the
+  list already shows every `AlertRuleOut` field, so a detail screen would
+  be unneeded complexity). Uses only existing M7.2 operations: POST
+  create, GET list (lab + enabled filters, 25/page), GET one, PATCH
+  update/enable-toggle. No delete UI: the backend exposes no delete
+  endpoint. Filters limited to lab and enabled state (the only filters
+  the list API supports). Edit sends only changed fields; lab/metric/
+  operator are shown as immutable; device scope is set-only (cannot be
+  cleared back to whole-lab — stated in the edit panel).
+- Functional QA: PASS — list renders exact backend fields with lab names
+  and device-scope hostnames; lab filter offers only member labs;
+  state filter (Disabled → 1 rule, singular "1 rule" count); enable
+  toggle with success notice and list refresh re-applying the active
+  filter; create validation error ("Choose a lab.", `role="alert"`)
+  before any request; create success with new row in name order;
+  edit prefilled panel with threshold-only PATCH (other values
+  byte-identical after save); pagination with 27 rules ("Page 1 of 2",
+  25 rows page 1, 2 rows page 2, filter preserved across pages, filter
+  change resets to page 1, Previous/Next disabled at the ends).
+- RBAC QA: PASS — viewer sees rules but gets no New rule button and no
+  Actions column; viewer direct POST → 403 `FORBIDDEN` ("Only lab
+  managers may perform this action."); cross-lab list filter → 404
+  `LAB_NOT_FOUND` masking. Follows the existing `canMutate` pattern;
+  backend remains authoritative; the M7.5 `/me` lab-membership
+  limitation applies unchanged.
+- Responsive QA: PASS — no page-level overflow at mobile width
+  (`scrollWidth === innerWidth`) with the table scrolling inside its
+  container, and none at 1440px (1425 ≤ 1440); TopBar mobile behavior
+  unchanged; dark-scheme rendering verified incidentally.
+- Keyboard QA: PASS — logical tab order through create-form inputs to
+  filters, native focusable controls throughout, visible accent focus
+  outline on `:focus-visible`, no traps.
+- Security grep (this run, `apps/web/app/alert-rules`): no
+  `localStorage`/`sessionStorage`, `token`, `secret`, `password`,
+  `hash`, `innerHTML`, `Authorization`/`Bearer`, `eval`, or
+  `console.log`. Cookie session via the shared `credentials: "include"`
+  wrapper; server messages displayed verbatim (contract-safe strings).
+- Backend gates this run: `pytest tests/` 143 passed (1 pre-existing
+  third-party starlette `BlockingPortal` deprecation warning);
+  `ruff check .` clean; `mypy src` clean (19 files). No backend files
+  changed in M7.6.
+- Frontend gates this run (Node v24.18.0, after the toggle/edit list-
+  refresh fix): `npm run lint` no warnings or errors;
+  `npm run typecheck` clean; `npm run build` success with `/alert-rules`
+  (7.02 kB, 101 kB first load). Node 22 compatibility remains
+  unverified in this environment.
+- Known limitations: no rule deletion (no backend endpoint — do not add
+  UI for it); device scope cannot be cleared back to whole-lab via PATCH
+  (backend set-only semantics); 24 `QA page rule NN` seeds remain in the
+  scratch QA database only (never in repo-tracked state); API
+  outage-recovery was not re-run for this page (identical shared error
+  path already verified in M7.5).
 
 ## Cross-platform test matrix (added)
 Run integration checks on actual Windows 10/11 x64 and supported Ubuntu LTS x64 targets. Record exact edition/release/build and outcome. Test Windows drive-letter volumes and Linux mount points/pseudo-filesystems. If dual boot uses one registered device record, reboot between OSes and verify that each heartbeat reports the currently running OS. Test Ethernet/LAN reachability from a lab PC, firewall rules, service startup after reboot, token revocation, and recovery after network/server outages. Mocks alone do not prove OS compatibility.

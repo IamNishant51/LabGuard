@@ -1,8 +1,9 @@
 """LabGuard central API.
 
 M4: health probe, auth, lab scoping, device identity/management, per-device
-enrollment credentials, and agent heartbeat ingestion. Alerts and incidents
-arrive in later milestones.
+enrollment credentials, and agent heartbeat ingestion. M7 adds alert rules
+(M7.2), alert evaluation/lifecycle reads (M7.3), and incident management
+(M7.4).
 """
 
 import os
@@ -12,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from labguard_api.errors import ApiError, api_error_handler
-from labguard_api.routers import agent, auth, devices, labs
+from labguard_api.routers import agent, alert_rules, alerts, auth, devices, incidents, labs
 
 
 def cors_origins() -> list[str]:
@@ -43,6 +44,9 @@ app.include_router(auth.router)
 app.include_router(labs.router)
 app.include_router(devices.router)
 app.include_router(agent.router)
+app.include_router(alert_rules.router)
+app.include_router(alerts.router)
+app.include_router(incidents.router)
 
 
 @app.get("/api/v1/health")

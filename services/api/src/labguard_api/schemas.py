@@ -1,4 +1,5 @@
-"""Pydantic request/response schemas for M2 auth/labs, M3 devices, M4 enrollment."""
+"""Pydantic request/response schemas for M2 auth/labs, M3 devices, M4 enrollment,
+M7 alert rules, alerts, and incidents."""
 
 import re
 import uuid
@@ -7,7 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
-from labguard_api.models import Role
+from labguard_api.models import AlertMetric, AlertOperator, Role, Severity
 from labguard_api.security import BCRYPT_MAX_BYTES
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -301,3 +302,256 @@ class MetricsHistoryOut(BaseModel):
 
     items: list[MetricOut]
     next_cursor: str | None = None
+
+
+MAX_RULE_NAME_LEN = 100
+MAX_CONSECUTIVE_SAMPLES = 10
+MAX_PRESENCE_THRESHOLD_SECONDS = 2592000  # 30 days
+
+
+class AlertRuleIn(BaseModel):
+    """Create an alert rule (M7). ``device_id`` NULL watches the whole lab."""
+
+    lab_id: uuid.UUID
+    device_id: uuid.UUID | None = None
+    name: str = Field(min_length=1, max_length=MAX_RULE_NAME_LEN)
+    metric: str
+    operator: str = Field(default=AlertOperator.GT)
+    threshold: float
+    consecutive_samples: int = Field(default=1, ge=1, le=MAX_CONSECUTIVE_SAMPLES)
+    severity: str = Field(default=Severity.WARNING)
+    is_enabled: bool = True
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, value: str) -> str:
+        return strip_non_empty(value, "Rule name", MAX_RULE_NAME_LEN)
+
+    @field_validator("metric")
+    @classmethod
+    def _metric(cls, value: str) -> str:
+        if value not in AlertMetric.ALL:
+            raise ValueError(f"Metric must be one of {', '.join(AlertMetric.ALL)}.")
+        return value
+
+    @field_validator("operator")
+    @classmethod
+    def _operator(cls, value: str) -> str:
+        if value not in AlertOperator.ALL:
+            raise ValueError(f"Operator must be one of {', '.join(AlertOperator.ALL)}.")
+        return value
+
+    @field_validator("severity")
+    @classmethod
+    def _severity(cls, value: str) -> str:
+        if value not in Severity.ALL:
+            raise ValueError(f"Severity must be one of {', '.join(Severity.ALL)}.")
+        return value
+
+    @field_validator("threshold")
+    @classmethod
+    def _threshold_range(cls, value: float, info: ValidationInfo) -> float:
+        metric = (info.data or {}).get("metric")
+        if metric == AlertMetric.PRESENCE:
+            if not 1 <= value <= MAX_PRESENCE_THRESHOLD_SECONDS:
+                raise ValueError(
+                    "Presence threshold must be between 1 and "
+                    f"{MAX_PRESENCE_THRESHOLD_SECONDS} seconds."
+                )
+        elif metric in (AlertMetric.CPU, AlertMetric.MEMORY, AlertMetric.DISK):
+            if not 0 <= value <= 100:
+                raise ValueError("Percentage threshold must be between 0 and 100.")
+        return value
+
+    @field_validator("consecutive_samples")
+    @classmethod
+    def _consecutive(cls, value: int, info: ValidationInfo) -> int:
+        if (info.data or {}).get("metric") == AlertMetric.PRESENCE and value != 1:
+            raise ValueError("Presence rules evaluate a single heartbeat age.")
+        return value
+
+
+class AlertRulePatch(BaseModel):
+    """Update a rule (M7). Only provided fields change; scope is set-only."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=MAX_RULE_NAME_LEN)
+    device_id: uuid.UUID | None = None
+    threshold: float | None = None
+    consecutive_samples: int | None = Field(
+        default=None, ge=1, le=MAX_CONSECUTIVE_SAMPLES
+    )
+    severity: str | None = None
+    is_enabled: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return strip_non_empty(value, "Rule name", MAX_RULE_NAME_LEN)
+
+    @field_validator("severity")
+    @classmethod
+    def _severity(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if value not in Severity.ALL:
+            raise ValueError(f"Severity must be one of {', '.join(Severity.ALL)}.")
+        return value
+
+
+class AlertRuleOut(BaseModel):
+    id: uuid.UUID
+    lab_id: uuid.UUID
+    device_id: uuid.UUID | None
+    name: str
+    metric: str
+    operator: str
+    threshold: float
+    consecutive_samples: int
+    severity: str
+    is_enabled: bool
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AlertOut(BaseModel):
+    """One alert instance (M7 read model). ``resolved_by`` NULL with
+    ``resolved_at`` set means evaluation auto-resolved on recovery."""
+
+    id: uuid.UUID
+    rule_id: uuid.UUID
+    lab_id: uuid.UUID
+    device_id: uuid.UUID
+    triggered_value: float | None
+    threshold: float
+    severity: str
+    state: str
+    opened_at: datetime
+    acknowledged_at: datetime | None
+    acknowledged_by: uuid.UUID | None
+    resolved_at: datetime | None
+    resolved_by: uuid.UUID | None
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class PresenceSweepOut(BaseModel):
+    """Presence-sweep result (M7.3): counts only, never alert bodies."""
+
+    evaluated_devices: int
+    opened: int
+    resolved: int
+
+
+MAX_INCIDENT_TITLE_LEN = 200
+MAX_INCIDENT_TEXT_LEN = 2000
+MAX_INCIDENT_ALERT_IDS = 100
+
+
+class IncidentIn(BaseModel):
+    """Create an incident (M7.4) from one or more same-lab alerts."""
+
+    lab_id: uuid.UUID
+    title: str = Field(min_length=1, max_length=MAX_INCIDENT_TITLE_LEN)
+    description: str | None = Field(default=None, max_length=MAX_INCIDENT_TEXT_LEN)
+    severity: str = Field(default=Severity.WARNING)
+    alert_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_INCIDENT_ALERT_IDS)
+
+    @field_validator("title")
+    @classmethod
+    def _title(cls, value: str) -> str:
+        return strip_non_empty(value, "Incident title", MAX_INCIDENT_TITLE_LEN)
+
+    @field_validator("description")
+    @classmethod
+    def _description(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip()
+        if not text:
+            return None
+        if len(text) > MAX_INCIDENT_TEXT_LEN:
+            raise ValueError(
+                f"Description must be at most {MAX_INCIDENT_TEXT_LEN} characters."
+            )
+        return text
+
+    @field_validator("severity")
+    @classmethod
+    def _severity(cls, value: str) -> str:
+        if value not in Severity.ALL:
+            raise ValueError(f"Severity must be one of {', '.join(Severity.ALL)}.")
+        return value
+
+
+class IncidentPatch(BaseModel):
+    """Update an incident (M7). Only provided fields change."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=MAX_INCIDENT_TITLE_LEN)
+    description: str | None = Field(default=None, max_length=MAX_INCIDENT_TEXT_LEN)
+    severity: str | None = None
+
+    @field_validator("title")
+    @classmethod
+    def _title(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return strip_non_empty(value, "Incident title", MAX_INCIDENT_TITLE_LEN)
+
+    @field_validator("severity")
+    @classmethod
+    def _severity(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if value not in Severity.ALL:
+            raise ValueError(f"Severity must be one of {', '.join(Severity.ALL)}.")
+        return value
+
+
+class ResolveIn(BaseModel):
+    """Resolve an incident (M7) with optional staff notes."""
+
+    resolution_notes: str | None = Field(default=None, max_length=MAX_INCIDENT_TEXT_LEN)
+
+    @field_validator("resolution_notes")
+    @classmethod
+    def _notes(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip()
+        return text or None
+
+
+class IncidentOut(BaseModel):
+    id: uuid.UUID
+    lab_id: uuid.UUID
+    title: str
+    description: str | None
+    severity: str
+    state: str
+    alert_count: int = 0
+    acknowledged_at: datetime | None
+    acknowledged_by: uuid.UUID | None
+    resolved_at: datetime | None
+    resolved_by: uuid.UUID | None
+    resolution_notes: str | None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class IncidentAlertIn(BaseModel):
+    """Attach one alert to an incident (M7). Same-lab only."""
+
+    alert_id: uuid.UUID
+
+
+class IncidentDetailOut(IncidentOut):
+    """Incident with its attached alerts, oldest attachment first (M7.4)."""
+
+    alerts: list[AlertOut] = Field(default_factory=list)

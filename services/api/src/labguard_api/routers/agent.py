@@ -5,7 +5,9 @@ cookies. Device identity comes from the credential association; body
 identity fields are ignored. Each accepted heartbeat writes one metric
 row (plus volume rows), stamps ``last_seen_at``/``last_used_at`` from
 the server clock, and refreshes the reported platform/agent version, all
-in a single transaction. Heartbeats write no audit rows.
+in a single transaction. Heartbeats write no audit rows. M7.3 evaluates
+enabled alert rules for the device in the same transaction (bounded
+reads, automatic open/resolve only, still no audit rows).
 """
 
 from datetime import datetime, timezone
@@ -17,6 +19,10 @@ from labguard_api.database import get_db
 from labguard_api.deps import CurrentDevice
 from labguard_api.models import Metric, MetricVolume
 from labguard_api.schemas import HeartbeatIn, HeartbeatOut
+from labguard_api.services.alert_evaluator import (
+    evaluate_device_presence,
+    evaluate_device_telemetry,
+)
 
 router = APIRouter(prefix="/api/v1/agent", tags=["agent"])
 
@@ -62,5 +68,13 @@ def heartbeat(
         device.agent_version = payload.agent_version
     device.last_seen_at = now
     credential.last_used_at = now
+    db.flush()
+    # M7.3: evaluate alert rules against the just-persisted telemetry, in
+    # the same transaction so alert state commits exactly with the metric
+    # row it was computed from. Reads are bounded (indexed rule lookup plus
+    # at most MAX_CONSECUTIVE_SAMPLES metric rows per rule) and no audit
+    # rows are written — heartbeats must not flood the log.
+    evaluate_device_telemetry(db, device, now)
+    evaluate_device_presence(db, device, now)
     db.flush()
     return HeartbeatOut(accepted=True, server_time=now)
