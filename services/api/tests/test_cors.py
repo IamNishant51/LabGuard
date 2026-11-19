@@ -35,11 +35,19 @@ def test_preflight_rejects_unknown_origin(client: TestClient) -> None:
 
 
 def test_actual_response_carries_allowed_origin(client: TestClient) -> None:
-    response = client.get(
-        "/api/v1/health", headers={"Origin": "http://127.0.0.1:3000"}
+    response = client.get("/api/v1/health", headers={"Origin": "http://127.0.0.1:3000"})
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://127.0.0.1:3000"
+
+
+def test_preflight_allows_member_delete(client: TestClient) -> None:
+    """The admin UI removes lab members with DELETE; CORS must preflight it."""
+    response = client.options(
+        "/api/v1/labs/00000000-0000-0000-0000-000000000000/members/00000000-0000-0000-0000-000000000000",
+        headers={
+            "Origin": "http://localhost:3000",
+            "Access-Control-Request-Method": "DELETE",
+        },
     )
     assert response.status_code == 200
-    assert (
-        response.headers["access-control-allow-origin"]
-        == "http://127.0.0.1:3000"
-    )
+    assert "DELETE" in response.headers["access-control-allow-methods"]

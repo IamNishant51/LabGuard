@@ -13,7 +13,19 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from labguard_api.errors import ApiError, api_error_handler
-from labguard_api.routers import agent, alert_rules, alerts, auth, devices, incidents, labs
+from labguard_api.routers import (
+    agent,
+    alert_rules,
+    alerts,
+    audit_logs,
+    auth,
+    dashboard,
+    devices,
+    incidents,
+    labs,
+    reports,
+    users,
+)
 
 
 def cors_origins() -> list[str]:
@@ -24,9 +36,7 @@ def cors_origins() -> list[str]:
     production must set the real frontend origin. ``*`` is never used
     together with credentials.
     """
-    raw = os.environ.get(
-        "CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
-    )
+    raw = os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
     return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
 
@@ -35,18 +45,22 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins(),
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
     max_age=600,
 )
 app.add_exception_handler(ApiError, api_error_handler)  # type: ignore[arg-type]
 app.include_router(auth.router)
+app.include_router(users.router)
 app.include_router(labs.router)
 app.include_router(devices.router)
 app.include_router(agent.router)
 app.include_router(alert_rules.router)
 app.include_router(alerts.router)
+app.include_router(dashboard.router)
 app.include_router(incidents.router)
+app.include_router(reports.router)
+app.include_router(audit_logs.router)
 
 
 @app.get("/api/v1/health")

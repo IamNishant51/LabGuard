@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRequireAuth } from "../../../components/TopBar";
+import { SkeletonDetail, SkeletonText } from "../../../components/Skeletons";
 import { ApiError, api, type AlertOut, type AlertRuleOut } from "../../../lib/api";
 import {
   SEVERITY_LABEL,
@@ -123,10 +124,20 @@ export default function AlertDetailPage() {
       </div>
     );
 
-  if (state.kind === "loading") return <p>Loading alert…</p>;
+  if (state.kind === "loading" || alert === null) {
+    return (
+      <div className="fade-in">
+        <p className="crumb">
+          <Link href="/alerts">Alerts</Link> / <SkeletonText width="100px" />
+        </p>
+        <SkeletonText width="220px" height="28px" className="mb" />
+        <SkeletonDetail />
+      </div>
+    );
+  }
   if (state.kind === "not-found")
     return (
-      <div className="box">
+      <div className="panel">
         <p>Alert not found.</p>
         <p className="muted">
           It may not exist, or your account may not see its lab.{" "}
@@ -144,15 +155,14 @@ export default function AlertDetailPage() {
         </button>
       </div>
     );
-  if (alert === null) return <p>Loading alert…</p>;
 
   const mayMutate = canMutate(auth.user);
   const canAck = alert.state === "open";
   const canResolve = alert.state === "open" || alert.state === "acknowledged";
 
   return (
-    <>
-      <p className="muted">
+    <div className="fade-in">
+      <p className="crumb">
         <Link href="/alerts">Alerts</Link> / {shortId(alert.id)}
       </p>
       <h1>
@@ -176,13 +186,13 @@ export default function AlertDetailPage() {
       {mayMutate && (canAck || canResolve) && (
         <div className="row-actions">
           {canAck && (
-            <button type="button" disabled={acting} onClick={() => void mutate("acknowledge")}>
-              Acknowledge
+            <button type="button" className="primary" disabled={acting} onClick={() => void mutate("acknowledge")}>
+              {acting ? "Acknowledging…" : "Acknowledge alert"}
             </button>
           )}
           {canResolve && (
-            <button type="button" disabled={acting} onClick={() => void mutate("resolve")}>
-              Resolve
+            <button type="button" className="ghost" disabled={acting} onClick={() => void mutate("resolve")}>
+              {acting ? "Resolving…" : "Resolve alert"}
             </button>
           )}
         </div>
@@ -220,6 +230,6 @@ export default function AlertDetailPage() {
             : `${formatTime(alert.resolved_at)}${alert.resolved_by === null ? " (automatic recovery)" : ` by ${shortId(alert.resolved_by)}`}`}
         </dd>
       </dl>
-    </>
+    </div>
   );
 }

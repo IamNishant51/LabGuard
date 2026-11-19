@@ -47,9 +47,7 @@ def upgrade() -> None:
         sa.Column("disk_percent", sa.Float(), nullable=True),
         sa.Column("disk_used_bytes", sa.BigInteger(), nullable=True),
         sa.Column("disk_total_bytes", sa.BigInteger(), nullable=True),
-        sa.CheckConstraint(
-            "cpu_percent >= 0 AND cpu_percent <= 100", name="ck_metrics_cpu_range"
-        ),
+        sa.CheckConstraint("cpu_percent >= 0 AND cpu_percent <= 100", name="ck_metrics_cpu_range"),
         sa.CheckConstraint(
             "memory_percent >= 0 AND memory_percent <= 100",
             name="ck_metrics_memory_range",

@@ -20,6 +20,7 @@ from labguard_api.models import Role, User, UserSession
 from labguard_api.schemas import BootstrapIn, LoginIn, UserOut
 from labguard_api.security import (
     SESSION_COOKIE,
+    cookie_secure,
     hash_password,
     hash_session_token,
     new_session_token,
@@ -51,10 +52,15 @@ def reset_login_attempts() -> None:
 
 
 def _set_cookie(response: Response, raw: str) -> None:
-    # Secure flag goes on with HTTPS in M9; the LAN/plain-HTTP pilot needs
-    # the cookie transmitted, so it stays off until TLS is enforced.
+    # Secure turns on with LABGUARD_COOKIE_SECURE=1 behind HTTPS; the
+    # plain-HTTP LAN pilot leaves it off so the cookie is transmitted.
     response.set_cookie(
-        SESSION_COOKIE, raw, httponly=True, samesite="lax", secure=False, path="/"
+        SESSION_COOKIE,
+        raw,
+        httponly=True,
+        samesite="lax",
+        secure=cookie_secure(),
+        path="/",
     )
 
 
@@ -67,9 +73,7 @@ def bootstrap(payload: BootstrapIn, db: Session = Depends(get_db)) -> User:
     attempts so exactly one wins; the loser re-checks and gets 403.
     """
     if db.bind is not None and db.bind.dialect.name == "postgresql":
-        db.execute(
-            text("SELECT pg_advisory_xact_lock(hashtext('labguard_bootstrap'))")
-        )
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext('labguard_bootstrap'))"))
     existing = db.scalar(select(func.count()).select_from(User))
     if existing:
         raise ApiError(

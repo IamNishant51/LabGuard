@@ -43,9 +43,7 @@ def device_not_found() -> ApiError:
 def alert_rule_not_found() -> ApiError:
     # Same masking rule as labs/devices: missing or simply not visible to
     # the caller all read as "not found".
-    return ApiError(
-        "ALERT_RULE_NOT_FOUND", "The requested alert rule was not found.", 404
-    )
+    return ApiError("ALERT_RULE_NOT_FOUND", "The requested alert rule was not found.", 404)
 
 
 def alert_not_found() -> ApiError:

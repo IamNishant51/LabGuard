@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SkeletonDetail } from "../../components/Skeletons";
 
 type Health = { status: string; server_time: string; version: string };
 type State =
@@ -36,26 +37,42 @@ export default function HealthPage() {
   }, []);
 
   return (
-    <>
-      <h1>API health</h1>
-      {state.kind === "loading" && <p>Checking API…</p>}
+    <div className="fade-in">
+      <h1>API Diagnostics & Gateway Health</h1>
+      <p className="page-sub">
+        Direct diagnostic ping to the campus LabGuard API backend.
+      </p>
+      {state.kind === "loading" && <SkeletonDetail />}
       {state.kind === "ok" && (
-        <div className="status-box">
-          <p>Status: {state.health.status}</p>
-          <p>Server time: {state.health.server_time}</p>
-          <p>Version: {state.health.version}</p>
+        <div className="panel">
+          <p>
+            <span className="badge badge-online">
+              <span className="pulse-dot" /> Reachable
+            </span>
+          </p>
+          <dl className="kv">
+            <dt>Backend Status</dt>
+            <dd><strong>{state.health.status}</strong></dd>
+            <dt>Server Clock (UTC)</dt>
+            <dd className="mono">{state.health.server_time}</dd>
+            <dt>API Version</dt>
+            <dd className="mono">{state.health.version}</dd>
+          </dl>
         </div>
       )}
       {state.kind === "error" && (
-        <div className="status-box">
+        <div className="box" role="alert">
           <p>API is not reachable.</p>
           <p className="muted">
             Expected when the backend is stopped. Start it with
-            `uvicorn labguard_api.main:app` in `services/api`, then reload this
-            page. ({state.message})
+            `uvicorn labguard_api.main:app` in `services/api`, then retry. (
+            {state.message})
           </p>
+          <button type="button" className="ghost" onClick={() => window.location.reload()}>
+            Retry Diagnostics
+          </button>
         </div>
       )}
-    </>
+    </div>
   );
 }

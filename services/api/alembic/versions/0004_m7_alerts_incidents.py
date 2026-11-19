@@ -86,9 +86,7 @@ def upgrade() -> None:
     )
     op.create_index("ix_alerts_lab_id", "alerts", ["lab_id"], unique=False)
     op.create_index("ix_alerts_lab_state", "alerts", ["lab_id", "state"], unique=False)
-    op.create_index(
-        "ix_alerts_device_state", "alerts", ["device_id", "state"], unique=False
-    )
+    op.create_index("ix_alerts_device_state", "alerts", ["device_id", "state"], unique=False)
     op.create_index("ix_alerts_rule_state", "alerts", ["rule_id", "state"], unique=False)
     op.create_index(
         "uq_alerts_rule_device_active",
@@ -126,9 +124,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["resolved_by"], ["users.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index(
-        "ix_incidents_lab_state", "incidents", ["lab_id", "state"], unique=False
-    )
+    op.create_index("ix_incidents_lab_state", "incidents", ["lab_id", "state"], unique=False)
     op.create_table(
         "incident_alerts",
         sa.Column("id", sa.Integer(), nullable=False),
@@ -140,9 +136,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("incident_id", "alert_id", name="uq_incident_alerts_pair"),
     )
-    op.create_index(
-        "ix_incident_alerts_alert", "incident_alerts", ["alert_id"], unique=False
-    )
+    op.create_index("ix_incident_alerts_alert", "incident_alerts", ["alert_id"], unique=False)
 
 
 def downgrade() -> None:

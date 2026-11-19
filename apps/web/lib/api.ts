@@ -16,12 +16,57 @@ export interface UserOut {
   is_active: boolean;
 }
 
+/** M9 account administration payloads (global admin only). */
+export interface UserCreate {
+  email: string;
+  password: string;
+  display_name: string;
+  role: string;
+}
+
+export interface UserUpdate {
+  display_name?: string;
+  password?: string;
+  role?: string;
+  is_active?: boolean;
+}
+
+export interface MemberOut {
+  user_id: string;
+  email: string;
+  display_name: string;
+  role: string;
+}
+
+/** M9 audit viewer row (allow-listed metadata only, never secrets). */
+export interface AuditLogOut {
+  id: number;
+  actor_user_id: string | null;
+  actor_email: string | null;
+  actor_display_name: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  metadata: Record<string, unknown> | null;
+  created_at: string;
+}
+
 export interface LabOut {
   id: string;
   name: string;
   location: string | null;
   is_active: boolean;
   created_at: string;
+}
+
+export interface LabCreate {
+  name: string;
+  location?: string | null;
+}
+
+export interface LabUpdate {
+  name?: string;
+  location?: string | null;
 }
 
 export interface DeviceOut {
@@ -42,6 +87,36 @@ export interface PageOut<T> {
   page: number;
   page_size: number;
   total: number;
+}
+
+/** M3 device creation and M4 enrollment payloads, surfaced in M9 UI. */
+export interface DeviceCreate {
+  lab_id: string;
+  hostname: string;
+  display_name?: string;
+  platform?: string;
+  agent_version?: string;
+}
+
+export interface DeviceUpdate {
+  display_name?: string;
+  platform?: string;
+  agent_version?: string;
+  is_active?: boolean;
+}
+
+/** The raw token appears in this response once and never again. */
+export interface EnrollmentTokenOut {
+  device_id: string;
+  credential_id: string;
+  token: string;
+  issued_at: string;
+  expires_at: string | null;
+}
+
+export interface RevokeAgentOut {
+  device_id: string;
+  revoked: number;
 }
 
 export interface MetricVolumeOut {
@@ -106,7 +181,7 @@ export interface RequestOptions {
   query?: Record<string, string | number | boolean | undefined | null>;
 }
 
-function buildUrl(path: string, query?: RequestOptions["query"]): string {
+export function buildUrl(path: string, query?: RequestOptions["query"]): string {
   const url = new URL(`${API_BASE}${path}`);
   if (query) {
     for (const [key, value] of Object.entries(query)) {
@@ -162,10 +237,90 @@ export const api = {
   me(signal?: AbortSignal): Promise<UserOut> {
     return request<UserOut>("GET", "/api/v1/auth/me", undefined, { signal });
   },
+  users(
+    params: { q?: string; is_active?: boolean; page?: number; page_size?: number } = {},
+    signal?: AbortSignal
+  ): Promise<PageOut<UserOut>> {
+    return request<PageOut<UserOut>>("GET", "/api/v1/users", undefined, {
+      signal,
+      query: params,
+    });
+  },
+  createUser(payload: UserCreate, signal?: AbortSignal): Promise<UserOut> {
+    return request<UserOut>("POST", "/api/v1/users", payload, { signal });
+  },
+  updateUser(id: string, payload: UserUpdate, signal?: AbortSignal): Promise<UserOut> {
+    return request<UserOut>("PATCH", `/api/v1/users/${id}`, payload, { signal });
+  },
+  auditLogs(
+    params: {
+      action?: string;
+      entity_type?: string;
+      entity_id?: string;
+      page?: number;
+      page_size?: number;
+    } = {},
+    signal?: AbortSignal
+  ): Promise<PageOut<AuditLogOut>> {
+    return request<PageOut<AuditLogOut>>("GET", "/api/v1/audit-logs", undefined, {
+      signal,
+      query: params,
+    });
+  },
   labs(pageSize = 100, signal?: AbortSignal): Promise<PageOut<LabOut>> {
     return request<PageOut<LabOut>>("GET", "/api/v1/labs", undefined, {
       signal,
       query: { page: 1, page_size: pageSize },
+    });
+  },
+  createLab(payload: LabCreate, signal?: AbortSignal): Promise<LabOut> {
+    return request<LabOut>("POST", "/api/v1/labs", payload, { signal });
+  },
+  updateLab(id: string, payload: LabUpdate, signal?: AbortSignal): Promise<LabOut> {
+    return request<LabOut>("PATCH", `/api/v1/labs/${id}`, payload, { signal });
+  },
+  labMembers(labId: string, signal?: AbortSignal): Promise<MemberOut[]> {
+    return request<MemberOut[]>("GET", `/api/v1/labs/${labId}/members`, undefined, { signal });
+  },
+  addLabMember(
+    labId: string,
+    userId: string,
+    role: string,
+    signal?: AbortSignal
+  ): Promise<MemberOut> {
+    return request<MemberOut>(
+      "POST",
+      `/api/v1/labs/${labId}/members`,
+      { user_id: userId, role },
+      { signal }
+    );
+  },
+  removeLabMember(labId: string, userId: string, signal?: AbortSignal): Promise<void> {
+    return request<void>("DELETE", `/api/v1/labs/${labId}/members/${userId}`, undefined, {
+      signal,
+    });
+  },
+  createDevice(payload: DeviceCreate, signal?: AbortSignal): Promise<DeviceOut> {
+    return request<DeviceOut>("POST", "/api/v1/devices", payload, { signal });
+  },
+  updateDevice(
+    id: string,
+    payload: DeviceUpdate,
+    signal?: AbortSignal
+  ): Promise<DeviceOut> {
+    return request<DeviceOut>("PATCH", `/api/v1/devices/${id}`, payload, { signal });
+  },
+  issueEnrollmentToken(id: string, signal?: AbortSignal): Promise<EnrollmentTokenOut> {
+    return request<EnrollmentTokenOut>(
+      "POST",
+      `/api/v1/devices/${id}/enrollment-token`,
+      undefined,
+      { signal }
+    );
+  },
+  revokeAgent(id: string, signal?: AbortSignal): Promise<RevokeAgentOut> {
+    return request<RevokeAgentOut>("POST", `/api/v1/devices/${id}/revoke-agent`, undefined, {
+      signal,
     });
   },
   devices(
@@ -284,6 +439,32 @@ export const api = {
     return request<IncidentDetailOut>("POST", `/api/v1/incidents/${id}/resolve`, body, {
       signal,
     });
+  },
+  updateIncident(
+    id: string,
+    payload: IncidentUpdate,
+    signal?: AbortSignal
+  ): Promise<IncidentDetailOut> {
+    return request<IncidentDetailOut>("PATCH", `/api/v1/incidents/${id}`, payload, {
+      signal,
+    });
+  },
+  summary(labId?: string, signal?: AbortSignal): Promise<SummaryOut> {
+    return request<SummaryOut>("GET", "/api/v1/dashboard/summary", undefined, {
+      signal,
+      query: labId ? { lab_id: labId } : undefined,
+    });
+  },
+  /** Direct download URL for the CSV export. Top-level navigation carries the
+   *  session cookie (SameSite=Lax allows it), so a plain link downloads. */
+  incidentCsvUrl(params: IncidentFilters = {}): string {
+    const clean: Record<string, string | number | boolean> = {};
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== "") {
+        clean[key] = value;
+      }
+    }
+    return buildUrl("/api/v1/reports/incidents.csv", clean);
   },
 };
 
@@ -409,6 +590,33 @@ export interface IncidentCreate {
   description?: string;
   severity: string;
   alert_ids: string[];
+}
+
+/** Update an incident (M8.1 `IncidentPatch`): only provided fields change. */
+export interface IncidentUpdate {
+  title?: string;
+  description?: string;
+  severity?: string;
+}
+
+/** Operational counts (M8.3 `SummaryOut`). */
+export interface StateCounts {
+  open: number;
+  acknowledged: number;
+  resolved: number;
+}
+
+export interface SummaryOut {
+  lab_id: string | null;
+  devices: {
+    total: number;
+    never_seen: number;
+    online: number;
+    stale: number;
+    offline: number;
+  };
+  alerts: StateCounts;
+  incidents: StateCounts;
 }
 
 /** Parse a server timestamp. Naive values are UTC (server stores UTC). */

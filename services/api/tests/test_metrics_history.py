@@ -93,9 +93,17 @@ def test_history_returns_heartbeat_with_volumes(client: TestClient, db: Session)
     ]
     assert body["next_cursor"] is None
     assert set(row) == {
-        "id", "recorded_at", "agent_timestamp", "cpu_percent", "memory_percent",
-        "memory_used_bytes", "memory_total_bytes", "disk_percent",
-        "disk_used_bytes", "disk_total_bytes", "volumes",
+        "id",
+        "recorded_at",
+        "agent_timestamp",
+        "cpu_percent",
+        "memory_percent",
+        "memory_used_bytes",
+        "memory_total_bytes",
+        "disk_percent",
+        "disk_used_bytes",
+        "disk_total_bytes",
+        "volumes",
     }
 
 

@@ -138,9 +138,7 @@ class HeartbeatClient:
                 log.debug("heartbeat network failure: %s", type(exc).__name__)
                 reason = "network"
             except httpx.HTTPError as exc:
-                raise DeliveryError(
-                    f"heartbeat failed: {type(exc).__name__}"
-                ) from exc
+                raise DeliveryError(f"heartbeat failed: {type(exc).__name__}") from exc
             else:
                 outcome = self._handle_response(response, attempts)
                 if isinstance(outcome, HeartbeatResult):
@@ -162,9 +160,7 @@ class HeartbeatClient:
             if self._sleep_or_abort(delay, stop_event):
                 raise DeliveryError("heartbeat aborted during shutdown.")
 
-    def _pending_delay(
-        self, response: httpx.Response | None, attempts: int
-    ) -> float:
+    def _pending_delay(self, response: httpx.Response | None, attempts: int) -> float:
         if response is not None and response.status_code == 429:
             retry_after = _retry_after_seconds(response.headers.get("retry-after"))
             if retry_after is not None:
@@ -179,7 +175,9 @@ class HeartbeatClient:
             try:
                 body = response.json()
             except ValueError:
-                raise DeliveryError("heartbeat failed: invalid server response.") from None
+                raise DeliveryError(
+                    "heartbeat failed: invalid server response."
+                ) from None
             if not isinstance(body, dict) or body.get("accepted") is not True:
                 raise DeliveryError("heartbeat failed: invalid server response.")
             server_time = body.get("server_time")

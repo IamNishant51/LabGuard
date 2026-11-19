@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRequireAuth } from "../../../components/TopBar";
-import { ApiError, api, type AlertOut, type IncidentDetailOut } from "../../../lib/api";
+import { SkeletonDetail, SkeletonTable, SkeletonText } from "../../../components/Skeletons";
+import { ApiError, SEVERITIES, api, type AlertOut, type IncidentDetailOut, type IncidentUpdate } from "../../../lib/api";
 import {
   SEVERITY_LABEL,
   STATE_LABEL,
@@ -47,6 +48,10 @@ export default function IncidentDetailPage() {
   const [candidates, setCandidates] = useState<AlertOut[]>([]);
   const [candidatesState, setCandidatesState] = useState<"idle" | "loading" | "error">("idle");
   const [candidateId, setCandidateId] = useState("");
+  const [showEdit, setShowEdit] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editSeverity, setEditSeverity] = useState("");
   const requestId = useRef(0);
 
   const load = useCallback(
@@ -106,6 +111,53 @@ export default function IncidentDetailPage() {
     } catch (err) {
       if (err instanceof ApiError && err.unauthenticated) return;
       setCandidatesState("error");
+    }
+  }
+
+  async function openEdit() {
+    if (incident === null) return;
+    setEditTitle(incident.title);
+    setEditDescription(incident.description ?? "");
+    setEditSeverity(incident.severity);
+    setShowEdit(true);
+  }
+
+  async function saveEdit() {
+    if (incident === null || acting) return;
+    const title = editTitle.trim();
+    const description = editDescription.trim();
+    if (title === "") {
+      setActionMessage("Title must not be blank.");
+      return;
+    }
+    if (title.length > 200) {
+      setActionMessage("Title must be at most 200 characters.");
+      return;
+    }
+    if (description.length > 2000) {
+      setActionMessage("Description must be at most 2000 characters.");
+      return;
+    }
+    // Send only changed fields; the backend treats an empty patch as a no-op.
+    const payload: IncidentUpdate = {};
+    if (title !== incident.title) payload.title = title;
+    if (description !== (incident.description ?? "")) payload.description = description;
+    if (editSeverity !== incident.severity) payload.severity = editSeverity;
+    if (Object.keys(payload).length === 0) {
+      setActionMessage("No changes to save.");
+      return;
+    }
+    setActing(true);
+    setActionMessage("");
+    try {
+      const updated = await api.updateIncident(id, payload);
+      setIncident(updated);
+      setShowEdit(false);
+      setActionMessage("Incident updated.");
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : "Update failed.");
+    } finally {
+      setActing(false);
     }
   }
 
@@ -170,10 +222,21 @@ export default function IncidentDetailPage() {
       </div>
     );
 
-  if (state.kind === "loading") return <p>Loading incident…</p>;
+  if (state.kind === "loading" || incident === null) {
+    return (
+      <div className="fade-in">
+        <p className="crumb">
+          <Link href="/incidents">Incidents</Link> / <SkeletonText width="120px" />
+        </p>
+        <SkeletonText width="320px" height="28px" className="mb" />
+        <SkeletonDetail />
+        <SkeletonTable columns={4} rows={3} />
+      </div>
+    );
+  }
   if (state.kind === "not-found")
     return (
-      <div className="box">
+      <div className="panel">
         <p>Incident not found.</p>
         <p className="muted">
           It may not exist, or your account may not see its lab.{" "}
@@ -191,15 +254,14 @@ export default function IncidentDetailPage() {
         </button>
       </div>
     );
-  if (incident === null) return <p>Loading incident…</p>;
 
   const mayMutate = canMutate(auth.user);
   const active = incident.state === "open" || incident.state === "acknowledged";
   const canAck = incident.state === "open";
 
   return (
-    <>
-      <p className="muted">
+    <div className="fade-in">
+      <p className="crumb">
         <Link href="/incidents">Incidents</Link> / {shortId(incident.id)}
       </p>
       <h1>{incident.title}</h1>
@@ -243,7 +305,7 @@ export default function IncidentDetailPage() {
         )}
       </dl>
 
-      {mayMutate && (canAck || active) && (
+      {mayMutate && (
         <div className="row-actions">
           {canAck && (
             <button type="button" disabled={acting} onClick={() => void mutate("acknowledge")}>
@@ -255,11 +317,67 @@ export default function IncidentDetailPage() {
               Attach alert
             </button>
           )}
+          <button type="button" disabled={acting} onClick={() => void openEdit()}>
+            Edit details
+          </button>
+        </div>
+      )}
+
+      {showEdit && mayMutate && (
+        <div className="panel">
+          <div className="field">
+            <span>
+              <label htmlFor="edit-title">Title (1–200 chars)</label>
+            </span>
+            <input
+              id="edit-title"
+              type="text"
+              maxLength={200}
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <span>
+              <label htmlFor="edit-description">Description (optional, ≤2000 chars)</label>
+            </span>
+            <textarea
+              id="edit-description"
+              rows={3}
+              maxLength={2000}
+              value={editDescription}
+              onChange={(e) => setEditDescription(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <span>
+              <label htmlFor="edit-severity">Severity</label>
+            </span>
+            <select
+              id="edit-severity"
+              value={editSeverity}
+              onChange={(e) => setEditSeverity(e.target.value)}
+            >
+              {SEVERITIES.map((s) => (
+                <option key={s} value={s}>
+                  {SEVERITY_LABEL[s] ?? s}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="row-actions">
+            <button type="button" disabled={acting} onClick={() => void saveEdit()}>
+              Save changes
+            </button>
+            <button type="button" className="ghost" onClick={() => setShowEdit(false)}>
+              Cancel
+            </button>
+          </div>
         </div>
       )}
 
       {showAttach && mayMutate && active && (
-        <div className="box">
+        <div className="panel">
           <div className="field">
             <span>
               <label htmlFor="attach-alert">Alert from this lab</label>
@@ -299,7 +417,7 @@ export default function IncidentDetailPage() {
       )}
 
       {mayMutate && active && (
-        <div className="box">
+        <div className="panel">
           <div className="field">
             <span>
               <label htmlFor="resolution-notes">Resolution notes (optional, ≤2000 chars)</label>
@@ -324,7 +442,7 @@ export default function IncidentDetailPage() {
         Attached alerts ({incident.alerts.length})
       </h2>
       {incident.alerts.length === 0 ? (
-        <div className="box">
+        <div className="panel">
           <p>No alerts attached yet.</p>
         </div>
       ) : (
@@ -363,6 +481,6 @@ export default function IncidentDetailPage() {
           </table>
         </div>
       )}
-    </>
+    </div>
   );
 }

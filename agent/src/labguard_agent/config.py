@@ -66,8 +66,7 @@ def _validate_base_url(raw: str) -> str:
         parts = urlsplit(value)
     except ValueError:
         raise ConfigError(
-            "LABGUARD_API_BASE_URL is not a valid URL, e.g. "
-            "http://192.0.2.10:8000."
+            "LABGUARD_API_BASE_URL is not a valid URL, e.g. " "http://192.0.2.10:8000."
         ) from None
     if parts.scheme not in ("http", "https"):
         raise ConfigError(
@@ -76,8 +75,7 @@ def _validate_base_url(raw: str) -> str:
         )
     if not parts.hostname:
         raise ConfigError(
-            "LABGUARD_API_BASE_URL must include a host, e.g. "
-            "http://192.0.2.10:8000."
+            "LABGUARD_API_BASE_URL must include a host, e.g. " "http://192.0.2.10:8000."
         )
     if parts.username or parts.password:
         raise ConfigError(

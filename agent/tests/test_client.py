@@ -74,7 +74,9 @@ def test_success_sends_bearer_and_path() -> None:
 
 
 @pytest.mark.parametrize("status", [401, 403])
-def test_auth_failures_stop_immediately(status: int, caplog: pytest.LogCaptureFixture) -> None:
+def test_auth_failures_stop_immediately(
+    status: int, caplog: pytest.LogCaptureFixture
+) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(status, json={"error": {"code": "UNAUTHENTICATED"}})
 

@@ -56,8 +56,18 @@ def test_create_lab_rule_and_audit(client: TestClient, db: Session) -> None:
     assert body["threshold"] == 90.0 and body["consecutive_samples"] == 3
     assert body["severity"] == "critical" and body["is_enabled"] is True
     assert set(body) == {
-        "id", "lab_id", "device_id", "name", "metric", "operator", "threshold",
-        "consecutive_samples", "severity", "is_enabled", "created_at", "updated_at",
+        "id",
+        "lab_id",
+        "device_id",
+        "name",
+        "metric",
+        "operator",
+        "threshold",
+        "consecutive_samples",
+        "severity",
+        "is_enabled",
+        "created_at",
+        "updated_at",
     }
     rows = _audits(db, "alert_rule.created")
     assert len(rows) == 1 and rows[0].entity_id == body["id"]
@@ -145,9 +155,7 @@ def test_update_rule_validation(client: TestClient, db: Session) -> None:
             consecutive_samples=1,
         ),
     ).json()["id"]
-    response = client.patch(
-        f"/api/v1/alert-rules/{presence_id}", json={"consecutive_samples": 2}
-    )
+    response = client.patch(f"/api/v1/alert-rules/{presence_id}", json={"consecutive_samples": 2})
     assert response.status_code == 422, response.text
     assert response.json()["error"]["code"] == "INVALID_CONSECUTIVE_SAMPLES"
 
@@ -182,11 +190,7 @@ def test_rule_lab_isolation_and_masking(client: TestClient, db: Session) -> None
     lab_b = _lab(client, "Lab B")
     rule_b = client.post("/api/v1/alert-rules", json=_rule_body(lab_b["id"])).json()
     member = make_user(db, email="member@college.example", role=Role.STAFF)
-    db.add(
-        LabMembership(
-            user_id=member.id, lab_id=uuid.UUID(lab_a["id"]), role=Role.STAFF
-        )
-    )
+    db.add(LabMembership(user_id=member.id, lab_id=uuid.UUID(lab_a["id"]), role=Role.STAFF))
     db.flush()
     login(client, member.email, "password-1234-abcdef")
 

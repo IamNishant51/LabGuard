@@ -50,11 +50,7 @@ def _check_threshold(metric: str, threshold: float) -> None:
 
 def _scoped_rules(user: User) -> Select[tuple[AlertRule]]:
     """Rules in active labs the caller may see."""
-    base = (
-        select(AlertRule)
-        .join(Lab, Lab.id == AlertRule.lab_id)
-        .where(Lab.is_active.is_(True))
-    )
+    base = select(AlertRule).join(Lab, Lab.id == AlertRule.lab_id).where(Lab.is_active.is_(True))
     if user.role != Role.ADMIN:
         base = base.join(LabMembership, LabMembership.lab_id == Lab.id).where(
             LabMembership.user_id == user.id
@@ -141,9 +137,7 @@ def list_rules(
 
 
 @router.get("/{rule_id}", response_model=AlertRuleOut)
-def get_rule(
-    rule_id: uuid.UUID, user: CurrentUser, db: Session = Depends(get_db)
-) -> AlertRule:
+def get_rule(rule_id: uuid.UUID, user: CurrentUser, db: Session = Depends(get_db)) -> AlertRule:
     return get_visible_alert_rule(db, user, rule_id)
 
 

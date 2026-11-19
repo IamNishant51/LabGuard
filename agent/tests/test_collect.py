@@ -36,8 +36,12 @@ def test_collect_cpu_uses_psutil_sample(monkeypatch: pytest.MonkeyPatch) -> None
     assert seen["interval"] == 1.0
 
 
-@pytest.mark.parametrize("raw", [float("nan"), float("inf"), -1.0, 100.5, "x", None, True])
-def test_collect_cpu_rejects_invalid(raw: object, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "raw", [float("nan"), float("inf"), -1.0, 100.5, "x", None, True]
+)
+def test_collect_cpu_rejects_invalid(
+    raw: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(collect.psutil, "cpu_percent", lambda interval=None: raw)
     with pytest.raises(CollectionError):
         collect_cpu()
@@ -66,11 +70,16 @@ def test_collect_memory_invalid_percent_raises(monkeypatch: pytest.MonkeyPatch) 
         collect_memory()
 
 
-def test_windows_volume_discovery_drive_letters(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_windows_volume_discovery_drive_letters(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(
         collect.psutil,
         "disk_partitions",
-        lambda all=False: [_part("C:\\", "C:\\", "NTFS"), _part("D:\\", "D:\\", "NTFS")],
+        lambda all=False: [
+            _part("C:\\", "C:\\", "NTFS"),
+            _part("D:\\", "D:\\", "NTFS"),
+        ],
     )
     usages = {"C:\\": _usage(71.4, 250000000000, 350000000000)}
 
@@ -82,9 +91,9 @@ def test_windows_volume_discovery_drive_letters(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(collect.psutil, "disk_usage", fake_usage)
     volumes = discover_volumes(system="Windows")
     # C: reported with its real numbers; D: omitted (inaccessible), never zero.
-    assert [(v.label, v.disk_percent, v.used_bytes, v.total_bytes) for v in volumes] == [
-        ("C:", 71.4, 250000000000, 350000000000)
-    ]
+    assert [
+        (v.label, v.disk_percent, v.used_bytes, v.total_bytes) for v in volumes
+    ] == [("C:", 71.4, 250000000000, 350000000000)]
 
 
 def test_linux_volume_discovery_skips_pseudo_filesystems(
@@ -165,7 +174,9 @@ def test_collect_metrics_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         collect.psutil, "disk_partitions", lambda all=False: [_part("/", "/", "ext4")]
     )
-    monkeypatch.setattr(collect.psutil, "disk_usage", lambda path: _usage(20.0, 200, 1000))
+    monkeypatch.setattr(
+        collect.psutil, "disk_usage", lambda path: _usage(20.0, 200, 1000)
+    )
     sample = collect_metrics(system="Linux")
     assert isinstance(sample, MetricSample)
     assert sample.cpu_percent == 12.5

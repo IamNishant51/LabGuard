@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRequireAuth } from "../../components/TopBar";
+import { SkeletonCards, SkeletonTable } from "../../components/Skeletons";
 import {
   ALERT_STATES,
   ApiError,
@@ -16,6 +17,7 @@ import {
   SEVERITY_LABEL,
   STATE_LABEL,
   canMutate,
+  rowSpine,
   severityBadge,
   stateBadge,
 } from "../../lib/lifecycle";
@@ -147,14 +149,18 @@ export default function IncidentsPage() {
   const filtered = labId !== "" || deviceId !== "" || stateFilter !== "" || severityFilter !== "";
 
   return (
-    <>
-      <h1>Incidents</h1>
+    <div className="fade-in">
+      <h1>Campus Incident Management</h1>
       <p className="page-sub">
-        Operator-managed groups of related alerts. Counts cover the current
-        filter scope; the list shows the newest first.
+        Operator-managed incident log grouping hardware breaches and offline lab events.
       </p>
 
-      {state === "loading" && <p>Loading incidents…</p>}
+      {state === "loading" && (
+        <div className="fade-in">
+          <SkeletonCards count={3} />
+          <SkeletonTable columns={6} rows={8} />
+        </div>
+      )}
       {state === "error" && (
         <div className="box" role="alert">
           <p>Could not load incidents.</p>
@@ -259,7 +265,7 @@ export default function IncidentsPage() {
           </div>
 
           {rows.length === 0 ? (
-            <div className="box">
+            <div className="panel">
               <p>{filtered ? "No incidents match these filters." : "No incidents exist."}</p>
             </div>
           ) : (
@@ -277,7 +283,7 @@ export default function IncidentsPage() {
                 </thead>
                 <tbody>
                   {rows.map((incident) => (
-                    <tr key={incident.id}>
+                    <tr key={incident.id} className={rowSpine(incident.state)}>
                       <td>
                         <Link href={`/incidents/${incident.id}`}>{incident.title}</Link>
                       </td>
@@ -324,6 +330,6 @@ export default function IncidentsPage() {
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }

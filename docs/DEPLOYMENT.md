@@ -29,8 +29,16 @@ Protect or disable interactive API docs in production as appropriate.
 - Keep `allow_credentials=True` paired with that explicit origin list. Never
   configure a wildcard origin (`*`) together with cookie credentials —
   browsers reject it and it defeats the origin allow-list.
-- Allowed methods are `GET, POST, PATCH, OPTIONS` with `Content-Type` and
-  `Authorization` headers; preflight is cached for 600 s.
+- Allowed methods are `GET, POST, PATCH, DELETE, OPTIONS` with `Content-Type`
+  and `Authorization` headers; preflight is cached for 600 s. (`DELETE` covers
+  removing a lab member from the admin screen.)
+- The web app and the API must share the browser-visible hostname (only the
+  port may differ). The session cookie is `SameSite=Lax`, so an
+  `http://localhost` page calling an `http://127.0.0.1` API is cross-site and
+  the browser silently drops the cookie; the login screen now reports that
+  instead of looping. In production, serve both under one site (reverse proxy
+  paths, or `app.<domain>` + `api.<domain>` under the same registrable
+  domain) and set `LABGUARD_COOKIE_SECURE=1` behind HTTPS.
 - After changing origins, verify with the regression tests
   (`services/api/tests/test_cors.py`) and a live preflight check against the
   deployed API.

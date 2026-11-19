@@ -11,7 +11,10 @@ from labguard_agent.config import (
 )
 
 TOKEN = "test-token-value-abc123"
-BASE = {"LABGUARD_API_BASE_URL": "http://192.0.2.10:8000", "LABGUARD_AGENT_TOKEN": TOKEN}
+BASE = {
+    "LABGUARD_API_BASE_URL": "http://192.0.2.10:8000",
+    "LABGUARD_AGENT_TOKEN": TOKEN,
+}
 
 
 def test_valid_minimal_config_uses_defaults() -> None:
@@ -74,14 +77,18 @@ def test_invalid_urls_rejected(url: str) -> None:
         load_config({"LABGUARD_API_BASE_URL": url, "LABGUARD_AGENT_TOKEN": TOKEN})
 
 
-@pytest.mark.parametrize("name", ["LABGUARD_INTERVAL_SECONDS", "LABGUARD_REQUEST_TIMEOUT_SECONDS"])
+@pytest.mark.parametrize(
+    "name", ["LABGUARD_INTERVAL_SECONDS", "LABGUARD_REQUEST_TIMEOUT_SECONDS"]
+)
 @pytest.mark.parametrize("raw", ["zero", "NaN", "inf", "-inf", "-5", "0x"])
 def test_invalid_numerics_rejected(name: str, raw: str) -> None:
     with pytest.raises(ConfigError, match=name):
         load_config(dict(BASE, **{name: raw}))
 
 
-@pytest.mark.parametrize("name", ["LABGUARD_INTERVAL_SECONDS", "LABGUARD_REQUEST_TIMEOUT_SECONDS"])
+@pytest.mark.parametrize(
+    "name", ["LABGUARD_INTERVAL_SECONDS", "LABGUARD_REQUEST_TIMEOUT_SECONDS"]
+)
 @pytest.mark.parametrize("raw", ["", "   "])
 def test_blank_numerics_fall_back_to_default(name: str, raw: str) -> None:
     config = load_config(dict(BASE, **{name: raw}))
@@ -95,7 +102,9 @@ def test_interval_below_minimum_rejected() -> None:
 
 
 def test_interval_at_minimum_accepted() -> None:
-    assert load_config(dict(BASE, LABGUARD_INTERVAL_SECONDS="10")).interval_seconds == 10.0
+    assert (
+        load_config(dict(BASE, LABGUARD_INTERVAL_SECONDS="10")).interval_seconds == 10.0
+    )
 
 
 def test_interval_above_maximum_rejected() -> None:

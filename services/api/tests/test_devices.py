@@ -39,7 +39,11 @@ def test_admin_registers_device(client: TestClient, db: Session) -> None:
     _admin(client, db)
     lab = _lab(client)
     body = _device(
-        client, lab["id"], "LAB-PC-023", display_name="Front row", platform="Windows",
+        client,
+        lab["id"],
+        "LAB-PC-023",
+        display_name="Front row",
+        platform="Windows",
         agent_version="0.1.0",
     )
     assert body["hostname"] == "lab-pc-023"
@@ -47,8 +51,16 @@ def test_admin_registers_device(client: TestClient, db: Session) -> None:
     assert body["is_active"] is True
     assert body["last_seen_at"] is None
     assert set(body) == {
-        "id", "lab_id", "hostname", "display_name", "platform",
-        "agent_version", "is_active", "last_seen_at", "created_at", "updated_at",
+        "id",
+        "lab_id",
+        "hostname",
+        "display_name",
+        "platform",
+        "agent_version",
+        "is_active",
+        "last_seen_at",
+        "created_at",
+        "updated_at",
     }
     rows = db.scalars(select(AuditLog).where(AuditLog.action == "device.registered")).all()
     assert len(rows) == 1
@@ -56,8 +68,13 @@ def test_admin_registers_device(client: TestClient, db: Session) -> None:
     assert rows[0].actor_user_id is not None
     assert rows[0].meta is not None and rows[0].meta["hostname"] == "lab-pc-023"
     assert set(rows[0].meta) <= {
-        "hostname", "lab_id", "display_name", "platform",
-        "agent_version", "is_active", "changed",
+        "hostname",
+        "lab_id",
+        "display_name",
+        "platform",
+        "agent_version",
+        "is_active",
+        "changed",
     }
 
 
@@ -80,9 +97,12 @@ def test_register_validation_errors(client: TestClient, db: Session) -> None:
 def test_register_unknown_or_inactive_lab_is_404(client: TestClient, db: Session) -> None:
     _admin(client, db)
     lab = _lab(client)
-    assert client.post(
-        "/api/v1/devices", json={"lab_id": str(uuid.uuid4()), "hostname": "pc-01"}
-    ).status_code == 404
+    assert (
+        client.post(
+            "/api/v1/devices", json={"lab_id": str(uuid.uuid4()), "hostname": "pc-01"}
+        ).status_code
+        == 404
+    )
     db.get(Lab, uuid.UUID(lab["id"])).is_active = False  # type: ignore[union-attr]
     db.flush()
     response = client.post("/api/v1/devices", json={"lab_id": lab["id"], "hostname": "pc-01"})
@@ -99,9 +119,7 @@ def test_duplicate_hostname_conflicts_per_lab(client: TestClient, db: Session) -
     assert _device(client, lab_b["id"], "shared-01")["hostname"] == "shared-01"
     # Duplicate check runs last: the failed flush poisons the shared test
     # session for further writes (production rolls each request back).
-    response = client.post(
-        "/api/v1/devices", json={"lab_id": lab_a["id"], "hostname": "SHARED-01"}
-    )
+    response = client.post("/api/v1/devices", json={"lab_id": lab_a["id"], "hostname": "SHARED-01"})
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "DEVICE_EXISTS"
 
@@ -155,9 +173,12 @@ def test_device_write_roles(client: TestClient, db: Session) -> None:
     manager_client = _other_client(client, manager.email, "password-1234-abcdef")
     device = _device(manager_client, lab["id"], "pc-01")
     assert viewer_client.get(f"/api/v1/devices/{device['id']}").status_code == 200
-    assert viewer_client.patch(
-        f"/api/v1/devices/{device['id']}", json={"display_name": "Nope"}
-    ).status_code == 403
+    assert (
+        viewer_client.patch(
+            f"/api/v1/devices/{device['id']}", json={"display_name": "Nope"}
+        ).status_code
+        == 403
+    )
     patched = manager_client.patch(
         f"/api/v1/devices/{device['id']}", json={"display_name": "Row 1"}
     )
@@ -231,7 +252,9 @@ def test_patch_metadata_and_reactivate(client: TestClient, db: Session) -> None:
     assert response.status_code == 200
     body = response.json()
     assert (body["display_name"], body["platform"], body["agent_version"]) == (
-        "Teacher PC", "Ubuntu", "0.2.0",
+        "Teacher PC",
+        "Ubuntu",
+        "0.2.0",
     )
     # Identity fields are immutable: unknown extras are ignored, never applied.
     response = client.patch(
@@ -260,9 +283,10 @@ def test_patch_validation_and_missing_device(client: TestClient, db: Session) ->
     _admin(client, db)
     lab = _lab(client)
     device = _device(client, lab["id"], "pc-10")
-    assert client.patch(
-        f"/api/v1/devices/{device['id']}", json={"display_name": "   "}
-    ).status_code == 422
+    assert (
+        client.patch(f"/api/v1/devices/{device['id']}", json={"display_name": "   "}).status_code
+        == 422
+    )
     missing = client.patch(f"/api/v1/devices/{uuid.uuid4()}", json={"is_active": False})
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "DEVICE_NOT_FOUND"

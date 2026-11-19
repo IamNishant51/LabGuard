@@ -127,7 +127,7 @@ export default function NewIncidentPage() {
 
   if (!canMutate(auth.user))
     return (
-      <div className="box">
+      <div className="panel">
         <p>Viewers cannot create incidents.</p>
         <p className="muted">
           <Link href="/incidents">Back to incidents</Link>
@@ -136,11 +136,11 @@ export default function NewIncidentPage() {
     );
 
   return (
-    <>
-      <p className="muted">
+    <div className="fade-in">
+      <p className="crumb">
         <Link href="/incidents">Incidents</Link> / New
       </p>
-      <h1>Create incident</h1>
+      <h1>Create Lab Incident</h1>
       <p className="page-sub">
         Group 1–100 alerts from a single lab. Only alerts your account may see
         are listed.
@@ -237,13 +237,15 @@ export default function NewIncidentPage() {
             ))}
         </fieldset>
 
-        <div className="row-actions">
-          <button type="submit" disabled={submitting}>
-            {submitting ? "Creating…" : "Create incident"}
+        <div className="row-actions" style={{ marginTop: "20px" }}>
+          <button type="submit" className="primary" disabled={submitting}>
+            {submitting ? "Creating incident…" : "Create incident"}
           </button>
-          <Link href="/incidents">Cancel</Link>
+          <Link href="/incidents" className="btn-primary ghost" style={{ background: "transparent", color: "var(--fg)" }}>
+            Cancel
+          </Link>
         </div>
       </form>
-    </>
+    </div>
   );
 }

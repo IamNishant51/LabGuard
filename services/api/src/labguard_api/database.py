@@ -6,8 +6,11 @@ Tests override the ``get_db`` dependency with SQLite and never touch this.
 
 import os
 from collections.abc import Iterator
+from dotenv import load_dotenv
 
 from sqlalchemy import create_engine, text
+
+load_dotenv()
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 

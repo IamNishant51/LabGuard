@@ -83,6 +83,22 @@ Record date, context, decision, and consequences for new decisions.
 - Audit adds only human actions (`incident.created`, `incident.alert_attached`, `incident.acknowledged`, `incident.resolved`) with allow-listed, secret-free metadata; GETs and automatic alert transitions write nothing.
 - Consequences: operators can group related alerts into managed incidents end-to-end; incident update (`PATCH`), CSV export, notifications, and all UI remain later work.
 
+## ADR-013 — M8 incident editing, CSV export, and dashboard summary
+**Status:** Accepted (M8). Implemented in `services/api` (`routers/incidents.py` PATCH, new `routers/reports.py`, new `routers/dashboard.py`; schemas `IncidentPatch` gains blank→NULL description normalization; no migration, no new dependency) and `apps/web` (overview consumes one summary request with a presence row, edit panel on `/incidents/[id]`, new `/reports` page with match count and cookie-based download link), tested with 14 new tests plus full-suite regression and live browser verification.
+- PATCH allowed in any incident state (including resolved): history rewrites stay detectable through the `incident.updated` audit row (`changed` list), and the PRD's transition rules cover lifecycle (ack/resolve), not metadata edits — so no state gate was invented. Description explicit-null uses `model_fields_set` presence because `None` means both "omitted" and "clear".
+- CSV formula guard is whitespace/control/NBSP/ZWNBSP-insensitive and per-line, covering `=`/`+`/`-`/`@`/`|`/`%` leaders; the export streams per-row under a 5000-row cap as the cheap DoS mitigation. Rate limiting stays M9 work.
+- Summary computes ADR-010 presence buckets server-side from `last_seen_at` (naive read as UTC) plus per-state GROUP BY counts; the overview drops from 9 to 3 requests per cycle. No status is stored — the API still serves timestamps everywhere else.
+- Consequences: the API contract has one remaining Planned item (`PATCH /labs/{id}`, not required by the PRD); remaining hardening (TLS/`Secure`, throttles) and the physical pilot are environmental.
+
+## ADR-014 — M9 account/audit administration and TLS-ready cookies
+**Status:** Accepted (M9). Implemented in `services/api` (`routers/users.py`, `routers/audit_logs.py`, `GET /api/v1/labs/{id}/members` in `routers/labs.py`, `cookie_secure()` in `security.py`; no migration, no new dependency) and `apps/web` (`/admin`, device registration on `/devices`, enrollment/revoke/deactivate on `/devices/[id]`, Admin nav entry), tested with 16 new API tests plus the full suite and a live browser pass.
+- The product could not be operated without these: bootstrap creates one admin, and prior to M9 no API created a second account, assigned a lab member, or read the audit trail — the PRD's "admin manages users" and "view audit records" had no surface. The UI also had no path to create a lab/device or issue an enrollment token, so the MVP flow required curl.
+- Users: create/list/update only, global-admin only. Deactivation is the delete path (history and audit rows survive). `role` is global RBAC (`admin|staff|viewer`); lab roles remain separate rows in `lab_memberships`. Password reset revokes that account's sessions; an admin cannot deactivate or demote themselves (`409 SELF_LOCKOUT`) to avoid stranding the only admin.
+- Audit read: one admin-only, offset-paginated endpoint reusing the existing rows; new actions `user.created` / `user.updated` join the allow-list, and lab membership changes now write `lab_member.added` / `updated` / `removed` rows (granting lab access is a privilege change worth attributing). No schema change: `audit_logs` already held actor/action/entity/metadata.
+- Enrollment actions were already implemented in M4; M9 only surfaces them (raw token shown once, hash at rest, revoke-all semantics unchanged).
+- Transport: `LABGUARD_COOKIE_SECURE=1` enables the `Secure` cookie flag. Default stays off so the confirmed plain-HTTP LAN pilot can sign in; TLS deployments must set it. This is the M9 item that needs no TLS termination in the repo.
+- Consequences: an admin can now operate the full MVP from the dashboard (create lab → register device → issue token → run agent → alerts/incidents → reports), and account changes are auditable. Remaining M9 work is environmental: TLS termination, backups/restore rehearsal, retention policy approval, and the physical pilot.
+
 ## Open decisions
 - Actual lab OS/version and PC count.
 - Internal LAN versus cloud.

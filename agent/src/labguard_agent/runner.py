@@ -35,11 +35,9 @@ class HeartbeatSender(Protocol):
 
     def send(
         self, payload: dict, stop_event: threading.Event | None = None
-    ) -> HeartbeatResult:
-        ...
+    ) -> HeartbeatResult: ...
 
-    def close(self) -> None:
-        ...
+    def close(self) -> None: ...
 
 
 class AgentRunner:

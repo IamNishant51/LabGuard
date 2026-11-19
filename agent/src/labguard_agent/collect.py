@@ -124,7 +124,9 @@ def collect_memory() -> tuple[float, int | None, int | None]:
     try:
         mem = psutil.virtual_memory()
     except Exception as exc:
-        raise CollectionError(f"Memory collection failed: {type(exc).__name__}") from exc
+        raise CollectionError(
+            f"Memory collection failed: {type(exc).__name__}"
+        ) from exc
     percent = _valid_percent(getattr(mem, "percent", None))
     if percent is None:
         raise CollectionError("Memory collection returned an invalid percent.")
@@ -175,15 +177,15 @@ def discover_volumes(system: str | None = None) -> list[VolumeSample]:
             log.debug("skipping inaccessible volume at %s", part.mountpoint)
             continue
         except Exception as exc:  # transient psutil failure: omit, keep going
-            log.debug(
-                "skipping volume at %s (%s)", part.mountpoint, type(exc).__name__
-            )
+            log.debug("skipping volume at %s (%s)", part.mountpoint, type(exc).__name__)
             continue
         percent = _valid_percent(getattr(usage, "percent", None))
         used = _valid_bytes(getattr(usage, "used", None))
         total = _valid_bytes(getattr(usage, "total", None))
         if percent is None or used is None or total is None:
-            log.debug("skipping volume with invalid measurements at %s", part.mountpoint)
+            log.debug(
+                "skipping volume with invalid measurements at %s", part.mountpoint
+            )
             continue
         volumes.append(
             VolumeSample(

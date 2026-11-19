@@ -14,7 +14,9 @@ def _sample(**overrides: object) -> MetricSample:
         "memory_total_bytes": 16000000000,
         "volumes": (
             VolumeSample(
-                label="C:", disk_percent=71.4, used_bytes=250000000000,
+                label="C:",
+                disk_percent=71.4,
+                used_bytes=250000000000,
                 total_bytes=350000000000,
             ),
         ),

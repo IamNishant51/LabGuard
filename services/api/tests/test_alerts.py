@@ -12,9 +12,20 @@ from labguard_api.models import Alert, AuditLog, Device, LabMembership, Metric, 
 from tests.conftest import login, make_user
 
 ALERT_KEYS = {
-    "id", "rule_id", "lab_id", "device_id", "triggered_value", "threshold",
-    "severity", "state", "opened_at", "acknowledged_at", "acknowledged_by",
-    "resolved_at", "resolved_by", "updated_at",
+    "id",
+    "rule_id",
+    "lab_id",
+    "device_id",
+    "triggered_value",
+    "threshold",
+    "severity",
+    "state",
+    "opened_at",
+    "acknowledged_at",
+    "acknowledged_by",
+    "resolved_at",
+    "resolved_by",
+    "updated_at",
 }
 
 
@@ -132,8 +143,12 @@ def test_lifecycle_open_sustain_resolve_reopen(client: TestClient, db: Session) 
 def test_null_breaks_consecutive_sequence(client: TestClient, db: Session) -> None:
     lab, device, token = _setup_device(client, db)
     _rule(
-        client, lab["id"], name="Disk full", metric="disk",
-        threshold=80.0, consecutive_samples=2,
+        client,
+        lab["id"],
+        name="Disk full",
+        metric="disk",
+        threshold=80.0,
+        consecutive_samples=2,
     )
     assert client.post("/api/v1/agent/heartbeat", **_beat(token, disk=85.0)).status_code == 200
     assert client.post("/api/v1/agent/heartbeat", **_beat(token)).status_code == 200  # no disk
@@ -156,16 +171,28 @@ def test_heartbeat_evaluates_only_relevant_rules(client: TestClient, db: Session
     other = _device(client, lab["id"], "lab-pc-02")
     _rule(client, lab["id"], name="Lab CPU", threshold=90.0, consecutive_samples=1)
     _rule(
-        client, lab["id"], name="Other box", device_id=other["id"],
-        threshold=90.0, consecutive_samples=1,
+        client,
+        lab["id"],
+        name="Other box",
+        device_id=other["id"],
+        threshold=90.0,
+        consecutive_samples=1,
     )
     _rule(
-        client, lab["id"], name="Memory", metric="memory",
-        threshold=90.0, consecutive_samples=1,
+        client,
+        lab["id"],
+        name="Memory",
+        metric="memory",
+        threshold=90.0,
+        consecutive_samples=1,
     )
     _rule(
-        client, lab["id"], name="Disabled CPU", threshold=10.0,
-        consecutive_samples=1, is_enabled=False,
+        client,
+        lab["id"],
+        name="Disabled CPU",
+        threshold=10.0,
+        consecutive_samples=1,
+        is_enabled=False,
     )
     assert client.post("/api/v1/agent/heartbeat", **_beat(token, cpu=95.0)).status_code == 200
     page = _alerts(client)
@@ -174,15 +201,11 @@ def test_heartbeat_evaluates_only_relevant_rules(client: TestClient, db: Session
     assert page["items"][0]["triggered_value"] == 95.0
 
 
-def test_heartbeat_persists_and_writes_no_alert_audit(
-    client: TestClient, db: Session
-) -> None:
+def test_heartbeat_persists_and_writes_no_alert_audit(client: TestClient, db: Session) -> None:
     lab, device, token = _setup_device(client, db)
     _rule(client, lab["id"], threshold=10.0, consecutive_samples=1)
     assert client.post("/api/v1/agent/heartbeat", **_beat(token, cpu=50.0)).status_code == 200
-    rows = list(
-        db.scalars(select(Metric).where(Metric.device_id == uuid.UUID(device["id"])))
-    )
+    rows = list(db.scalars(select(Metric).where(Metric.device_id == uuid.UUID(device["id"]))))
     assert len(rows) == 1 and rows[0].cpu_percent == 50.0
     assert _alerts(client)["total"] == 1
     assert _audits(db, "alert.acknowledged") == []
@@ -221,9 +244,7 @@ def test_acknowledge_and_manual_resolve(client: TestClient, db: Session) -> None
         assert response.json()["error"]["code"] == "INVALID_STATE_TRANSITION"
 
 
-def test_acknowledged_alert_auto_resolves_on_recovery(
-    client: TestClient, db: Session
-) -> None:
+def test_acknowledged_alert_auto_resolves_on_recovery(client: TestClient, db: Session) -> None:
     lab, device, token = _setup_device(client, db)
     _rule(client, lab["id"], threshold=90.0, consecutive_samples=1)
     assert client.post("/api/v1/agent/heartbeat", **_beat(token, cpu=95.0)).status_code == 200
@@ -262,7 +283,10 @@ def test_alert_rbac_and_masking(client: TestClient, db: Session) -> None:
 
     login(client, staff.email, "password-1234-abcdef")
     assert client.post(f"/api/v1/alerts/{alert_id}/acknowledge").status_code == 200
-    assert client.post("/api/v1/alerts/presence-sweep", params={"lab_id": lab["id"]}).status_code == 200
+    assert (
+        client.post("/api/v1/alerts/presence-sweep", params={"lab_id": lab["id"]}).status_code
+        == 200
+    )
 
     login(client, outsider.email, "password-1234-abcdef")
     response = client.get(f"/api/v1/alerts/{alert_id}")
@@ -274,9 +298,7 @@ def test_alert_rbac_and_masking(client: TestClient, db: Session) -> None:
     assert response.status_code == 404, response.text
 
 
-def test_alert_list_filters_pagination_and_validation(
-    client: TestClient, db: Session
-) -> None:
+def test_alert_list_filters_pagination_and_validation(client: TestClient, db: Session) -> None:
     lab, device, token = _setup_device(client, db)
     other = _device(client, lab["id"], "lab-pc-02")
     rule = _rule(client, lab["id"], threshold=10.0, consecutive_samples=1)
@@ -304,9 +326,7 @@ def test_alert_list_filters_pagination_and_validation(
     assert client.get(f"/api/v1/alerts/{uuid.uuid4()}").status_code == 404
 
 
-def test_presence_sweep_opens_for_quiet_and_never_seen(
-    client: TestClient, db: Session
-) -> None:
+def test_presence_sweep_opens_for_quiet_and_never_seen(client: TestClient, db: Session) -> None:
     _login_as(client, db, "admin@college.example", Role.ADMIN)
     lab = _lab(client)
     quiet = _device(client, lab["id"], "quiet-pc")
@@ -317,8 +337,12 @@ def test_presence_sweep_opens_for_quiet_and_never_seen(
     response = client.post(
         "/api/v1/alert-rules",
         json={
-            "lab_id": lab["id"], "name": "Gone quiet", "metric": "presence",
-            "threshold": 600, "consecutive_samples": 1, "severity": "warning",
+            "lab_id": lab["id"],
+            "name": "Gone quiet",
+            "metric": "presence",
+            "threshold": 600,
+            "consecutive_samples": 1,
+            "severity": "warning",
         },
     )
     assert response.status_code == 201, response.text
@@ -345,9 +369,7 @@ def test_presence_sweep_opens_for_quiet_and_never_seen(
     assert _alerts(client, state="open")["total"] == 2
 
 
-def test_presence_recovery_via_heartbeat_and_sweep(
-    client: TestClient, db: Session
-) -> None:
+def test_presence_recovery_via_heartbeat_and_sweep(client: TestClient, db: Session) -> None:
     _login_as(client, db, "admin@college.example", Role.ADMIN)
     lab = _lab(client)
     device = _device(client, lab["id"])
@@ -355,8 +377,12 @@ def test_presence_recovery_via_heartbeat_and_sweep(
     response = client.post(
         "/api/v1/alert-rules",
         json={
-            "lab_id": lab["id"], "name": "Gone quiet", "metric": "presence",
-            "threshold": 600, "consecutive_samples": 1, "severity": "warning",
+            "lab_id": lab["id"],
+            "name": "Gone quiet",
+            "metric": "presence",
+            "threshold": 600,
+            "consecutive_samples": 1,
+            "severity": "warning",
         },
     )
     assert response.status_code == 201, response.text

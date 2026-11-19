@@ -137,9 +137,7 @@ class Device(Base):
     platform: Mapped[str | None] = mapped_column(String(32), nullable=True)
     agent_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    last_seen_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
@@ -170,9 +168,7 @@ class UserSession(Base):
         DateTime(timezone=True), nullable=False, default=utcnow
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    revoked_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
     user_agent: Mapped[str | None] = mapped_column(String(256), nullable=True)
 
@@ -228,15 +224,9 @@ class AgentCredential(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
-    expires_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    revoked_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    last_used_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     device: Mapped[Device] = relationship(back_populates="credentials")
 
@@ -285,9 +275,7 @@ class Metric(Base):
     recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
-    agent_timestamp: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    agent_timestamp: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cpu_percent: Mapped[float] = mapped_column(Float, nullable=False)
     memory_percent: Mapped[float] = mapped_column(Float, nullable=False)
     memory_used_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
@@ -396,9 +384,7 @@ class AlertRule(Base):
     )
     threshold: Mapped[float] = mapped_column(Float, nullable=False)
     consecutive_samples: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    severity: Mapped[str] = mapped_column(
-        SeverityEnum, nullable=False, default=Severity.WARNING
-    )
+    severity: Mapped[str] = mapped_column(SeverityEnum, nullable=False, default=Severity.WARNING)
     is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
@@ -449,21 +435,15 @@ class Alert(Base):
     triggered_value: Mapped[float | None] = mapped_column(Float, nullable=True)
     threshold: Mapped[float] = mapped_column(Float, nullable=False)
     severity: Mapped[str] = mapped_column(SeverityEnum, nullable=False)
-    state: Mapped[str] = mapped_column(
-        AlertStateEnum, nullable=False, default=AlertState.OPEN
-    )
+    state: Mapped[str] = mapped_column(AlertStateEnum, nullable=False, default=AlertState.OPEN)
     opened_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
-    acknowledged_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     acknowledged_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    resolved_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     resolved_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -488,21 +468,13 @@ class Incident(Base):
     )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str | None] = mapped_column(String(2000), nullable=True)
-    severity: Mapped[str] = mapped_column(
-        SeverityEnum, nullable=False, default=Severity.WARNING
-    )
-    state: Mapped[str] = mapped_column(
-        AlertStateEnum, nullable=False, default=AlertState.OPEN
-    )
-    acknowledged_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    severity: Mapped[str] = mapped_column(SeverityEnum, nullable=False, default=Severity.WARNING)
+    state: Mapped[str] = mapped_column(AlertStateEnum, nullable=False, default=AlertState.OPEN)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     acknowledged_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    resolved_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     resolved_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

@@ -92,6 +92,78 @@ class UserOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class UserIn(BaseModel):
+    """Create a staff account (M9). Global-admin only; bootstrap creates the first."""
+
+    email: str
+    password: str = Field(min_length=MIN_PASSWORD_LEN)
+    display_name: str = Field(min_length=1, max_length=100)
+    role: str = Field(default=Role.STAFF)
+
+    _norm = field_validator("email")(normalize_email)
+    _pw = field_validator("password")(check_password_length)
+
+    @field_validator("display_name")
+    @classmethod
+    def _display_name(cls, value: str) -> str:
+        return strip_non_empty(value, "Display name", 100)
+
+    @field_validator("role")
+    @classmethod
+    def _role(cls, value: str) -> str:
+        if value not in Role.ALL:
+            raise ValueError(f"Role must be one of {', '.join(Role.ALL)}.")
+        return value
+
+
+class UserPatch(BaseModel):
+    """Update a staff account (M9). Only provided fields change.
+
+    A new ``password`` revokes that account's active sessions, so a reset
+    also signs out any stolen session.
+    """
+
+    display_name: str | None = Field(default=None, max_length=100)
+    password: str | None = Field(default=None, min_length=MIN_PASSWORD_LEN)
+    role: str | None = None
+    is_active: bool | None = None
+
+    _pw = field_validator("password")(check_password_length)
+
+    @field_validator("display_name")
+    @classmethod
+    def _display_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return strip_non_empty(value, "Display name", 100)
+
+    @field_validator("role")
+    @classmethod
+    def _role(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if value not in Role.ALL:
+            raise ValueError(f"Role must be one of {', '.join(Role.ALL)}.")
+        return value
+
+
+class AuditLogOut(BaseModel):
+    """One audit row with the acting account's display fields (M9 read model).
+
+    Metadata is allow-listed at write time and never holds secrets.
+    """
+
+    id: int
+    actor_user_id: uuid.UUID | None
+    actor_email: str | None
+    actor_display_name: str | None
+    action: str
+    entity_type: str
+    entity_id: str | None
+    metadata: dict[str, Any] | None
+    created_at: datetime
+
+
 class LabIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     location: str | None = Field(default=None, max_length=200)
@@ -110,6 +182,20 @@ class LabOut(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class LabPatch(BaseModel):
+    """Update a lab (M9). Only provided fields change; null clears location."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    location: str | None = Field(default=None, max_length=200)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return strip_non_empty(value, "Lab name", 100)
 
 
 class MemberIn(BaseModel):
@@ -233,7 +319,9 @@ class HeartbeatMetricsIn(BaseModel):
     disk_percent: float | None = Field(default=None, ge=0, le=100)
     disk_used_bytes: int | None = Field(default=None, ge=0)
     disk_total_bytes: int | None = Field(default=None, ge=0)
-    volumes: list[HeartbeatVolumeIn] = Field(default_factory=list, max_length=MAX_VOLUMES_PER_HEARTBEAT)
+    volumes: list[HeartbeatVolumeIn] = Field(
+        default_factory=list, max_length=MAX_VOLUMES_PER_HEARTBEAT
+    )
 
 
 class HeartbeatIn(BaseModel):
@@ -377,9 +465,7 @@ class AlertRulePatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=MAX_RULE_NAME_LEN)
     device_id: uuid.UUID | None = None
     threshold: float | None = None
-    consecutive_samples: int | None = Field(
-        default=None, ge=1, le=MAX_CONSECUTIVE_SAMPLES
-    )
+    consecutive_samples: int | None = Field(default=None, ge=1, le=MAX_CONSECUTIVE_SAMPLES)
     severity: str | None = None
     is_enabled: bool | None = None
 
@@ -475,9 +561,7 @@ class IncidentIn(BaseModel):
         if not text:
             return None
         if len(text) > MAX_INCIDENT_TEXT_LEN:
-            raise ValueError(
-                f"Description must be at most {MAX_INCIDENT_TEXT_LEN} characters."
-            )
+            raise ValueError(f"Description must be at most {MAX_INCIDENT_TEXT_LEN} characters.")
         return text
 
     @field_validator("severity")
@@ -501,6 +585,15 @@ class IncidentPatch(BaseModel):
         if value is None:
             return None
         return strip_non_empty(value, "Incident title", MAX_INCIDENT_TITLE_LEN)
+
+    @field_validator("description")
+    @classmethod
+    def _description(cls, value: str | None) -> str | None:
+        # Mirrors IncidentIn: blank clears back to NULL instead of storing "".
+        if value is None:
+            return None
+        text = value.strip()
+        return text or None
 
     @field_validator("severity")
     @classmethod

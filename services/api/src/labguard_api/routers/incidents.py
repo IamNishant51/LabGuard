@@ -50,6 +50,7 @@ from labguard_api.schemas import (
     IncidentDetailOut,
     IncidentIn,
     IncidentOut,
+    IncidentPatch,
     Page,
     ResolveIn,
 )
@@ -62,11 +63,7 @@ MAX_DETAIL_ALERTS = 500
 
 def _scoped_incidents(user: User) -> Select[tuple[Incident]]:
     """Incidents in active labs the caller may see."""
-    base = (
-        select(Incident)
-        .join(Lab, Lab.id == Incident.lab_id)
-        .where(Lab.is_active.is_(True))
-    )
+    base = select(Incident).join(Lab, Lab.id == Incident.lab_id).where(Lab.is_active.is_(True))
     if user.role != Role.ADMIN:
         base = base.join(LabMembership, LabMembership.lab_id == Lab.id).where(
             LabMembership.user_id == user.id
@@ -89,6 +86,60 @@ def _detail(db: Session, incident: Incident) -> IncidentDetailOut:
     out.alert_count = len(alerts)
     out.alerts = [AlertOut.model_validate(a) for a in alerts]
     return out
+
+
+def _filter_incidents(
+    base: Select[tuple[Incident]],
+    db: Session,
+    user: User,
+    lab_id: uuid.UUID | None = None,
+    device_id: uuid.UUID | None = None,
+    state: str | None = None,
+    severity: str | None = None,
+) -> Select[tuple[Incident]]:
+    """Apply list/export filters. Invisible filter targets read as missing
+    (never empty), and bad enum values are 422 — shared by list and CSV."""
+    if lab_id is not None:
+        get_visible_lab(db, user, lab_id)
+        base = base.where(Incident.lab_id == lab_id)
+    if device_id is not None:
+        get_visible_device(db, user, device_id)
+        linked = (
+            select(IncidentAlert.id)
+            .select_from(IncidentAlert)
+            .join(Alert, Alert.id == IncidentAlert.alert_id)
+            .where(
+                IncidentAlert.incident_id == Incident.id,
+                Alert.device_id == device_id,
+            )
+            .exists()
+        )
+        base = base.where(linked)
+    if state is not None:
+        if state not in AlertState.ALL:
+            raise invalid_filter(
+                f"Query parameter 'state' must be one of {', '.join(AlertState.ALL)}."
+            )
+        base = base.where(Incident.state == state)
+    if severity is not None:
+        if severity not in Severity.ALL:
+            raise invalid_filter(
+                f"Query parameter 'severity' must be one of {', '.join(Severity.ALL)}."
+            )
+        base = base.where(Incident.severity == severity)
+    return base
+
+
+def _alert_counts(db: Session, incidents: list[Incident]) -> dict[uuid.UUID, int]:
+    """Attached-alert totals for one page via a single GROUP BY."""
+    if not incidents:
+        return {}
+    rows = db.execute(
+        select(IncidentAlert.incident_id, func.count())
+        .where(IncidentAlert.incident_id.in_([incident.id for incident in incidents]))
+        .group_by(IncidentAlert.incident_id)
+    ).all()
+    return {row[0]: row[1] for row in rows}
 
 
 def _other_active_link(db: Session, alert_id: uuid.UUID, exclude: uuid.UUID) -> bool:
@@ -193,37 +244,15 @@ def list_incidents(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=MAX_PAGE_SIZE),
 ) -> Page:
-    base = _scoped_incidents(user)
-    if lab_id is not None:
-        # Filters pointing at invisible resources read as missing, never as
-        # empty lists, so membership cannot be probed.
-        get_visible_lab(db, user, lab_id)
-        base = base.where(Incident.lab_id == lab_id)
-    if device_id is not None:
-        get_visible_device(db, user, device_id)
-        linked = (
-            select(IncidentAlert.id)
-            .select_from(IncidentAlert)
-            .join(Alert, Alert.id == IncidentAlert.alert_id)
-            .where(
-                IncidentAlert.incident_id == Incident.id,
-                Alert.device_id == device_id,
-            )
-            .exists()
-        )
-        base = base.where(linked)
-    if state is not None:
-        if state not in AlertState.ALL:
-            raise invalid_filter(
-                f"Query parameter 'state' must be one of {', '.join(AlertState.ALL)}."
-            )
-        base = base.where(Incident.state == state)
-    if severity is not None:
-        if severity not in Severity.ALL:
-            raise invalid_filter(
-                f"Query parameter 'severity' must be one of {', '.join(Severity.ALL)}."
-            )
-        base = base.where(Incident.severity == severity)
+    base = _filter_incidents(
+        _scoped_incidents(user),
+        db,
+        user,
+        lab_id=lab_id,
+        device_id=device_id,
+        state=state,
+        severity=severity,
+    )
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
     pages = max(math.ceil(total / page_size), 1)
     page = min(page, pages)
@@ -234,15 +263,7 @@ def list_incidents(
             .limit(page_size)
         )
     )
-    counts: dict[uuid.UUID, int] = {}
-    if incidents:
-        ids = [incident.id for incident in incidents]
-        rows = db.execute(
-            select(IncidentAlert.incident_id, func.count())
-            .where(IncidentAlert.incident_id.in_(ids))
-            .group_by(IncidentAlert.incident_id)
-        ).all()
-        counts = {row[0]: row[1] for row in rows}
+    counts = _alert_counts(db, incidents)
     items = []
     for incident in incidents:
         item = IncidentOut.model_validate(incident)
@@ -268,9 +289,7 @@ def attach_alert(
     incident = get_visible_incident(db, user, incident_id)
     require_lab_operator(db, user, incident.lab_id)
     if incident.state not in AlertState.ACTIVE:
-        raise invalid_transition(
-            "Alerts can only be attached to an open or acknowledged incident."
-        )
+        raise invalid_transition("Alerts can only be attached to an open or acknowledged incident.")
     # The alert itself must be visible; a same-lab check follows so a
     # cross-lab alert reads as missing rather than forbidden.
     alert = get_visible_alert(db, user, payload.alert_id)
@@ -297,6 +316,48 @@ def attach_alert(
             "lab_id": str(incident.lab_id),
             "incident_id": str(incident.id),
             "alert_id": str(alert.id),
+        },
+    )
+    return _detail(db, incident)
+
+
+@router.patch("/{incident_id}", response_model=IncidentDetailOut)
+def update_incident(
+    incident_id: uuid.UUID,
+    payload: IncidentPatch,
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+) -> IncidentDetailOut:
+    """Edit title/description/severity. No-op patches return unchanged, no audit."""
+    incident = get_visible_incident(db, user, incident_id)
+    require_lab_operator(db, user, incident.lab_id)
+    changed: list[str] = []
+    if payload.title is not None and payload.title != incident.title:
+        incident.title = payload.title
+        changed.append("title")
+    # `None` is both "omitted" and "clear to null" for description, so
+    # explicit presence decides: only fields_set entries are writes.
+    if "description" in payload.model_fields_set and payload.description != incident.description:
+        incident.description = payload.description
+        changed.append("description")
+    if payload.severity is not None and payload.severity != incident.severity:
+        incident.severity = payload.severity
+        changed.append("severity")
+    if not changed:
+        return _detail(db, incident)
+    db.flush()
+    audit.record_audit(
+        db,
+        actor=user,
+        action=audit.INCIDENT_UPDATED,
+        entity_type="incident",
+        entity_id=incident.id,
+        metadata={
+            "lab_id": str(incident.lab_id),
+            "incident_id": str(incident.id),
+            "title": incident.title,
+            "severity": incident.severity,
+            "changed": changed,
         },
     )
     return _detail(db, incident)

@@ -8,6 +8,7 @@ opaque tokens with SHA-256 hashes at rest, shown once at issuance.
 """
 
 import hashlib
+import os
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -17,6 +18,20 @@ BCRYPT_ROUNDS = 12
 BCRYPT_MAX_BYTES = 72
 SESSION_TTL = timedelta(hours=12)
 SESSION_COOKIE = "labguard_session"
+
+
+def cookie_secure() -> bool:
+    """Add the Secure flag to the session cookie behind HTTPS (M9).
+
+    Off by default so a plain-HTTP LAN pilot can sign in; set
+    ``LABGUARD_COOKIE_SECURE=1`` in any deployment serving HTTPS.
+    """
+    return os.environ.get("LABGUARD_COOKIE_SECURE", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
 
 
 def session_expiry(now: datetime | None = None) -> datetime:

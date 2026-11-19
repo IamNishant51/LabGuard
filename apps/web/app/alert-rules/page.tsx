@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRequireAuth } from "../../components/TopBar";
+import { SkeletonTable } from "../../components/Skeletons";
 import {
   ALERT_METRICS,
   ApiError,
@@ -14,7 +15,7 @@ import {
   type DeviceOut,
   type LabOut,
 } from "../../lib/api";
-import { SEVERITY_LABEL, canMutate, severityBadge, shortId } from "../../lib/lifecycle";
+import { SEVERITY_LABEL, canMutate, rowSpine, severityBadge, shortId } from "../../lib/lifecycle";
 
 const TABLE_PAGE_SIZE = 25;
 const NAME_PAGE_SIZE = 100;
@@ -380,11 +381,10 @@ export default function AlertRulesPage() {
   const filtered = labId !== "" || enabledFilter !== "";
 
   return (
-    <>
-      <h1>Alert Rules</h1>
+    <div className="fade-in">
+      <h1>Workstation Alert Rules</h1>
       <p className="page-sub">
-        Configure thresholds that generate alerts from lab device telemetry. Rules are
-        lab-scoped: only labs your account may see are listed.
+        Telemetry thresholds and offline presence detectors configured for campus computer labs.
       </p>
 
       {notice !== "" && (
@@ -393,7 +393,7 @@ export default function AlertRulesPage() {
         </div>
       )}
 
-      {state === "loading" && <p>Loading alert rules…</p>}
+      {state === "loading" && <SkeletonTable columns={7} rows={6} />}
       {state === "error" && (
         <div className="box" role="alert">
           <p>Could not load alert rules.</p>
@@ -419,7 +419,7 @@ export default function AlertRulesPage() {
           </div>
 
           {showCreate && mutable && (
-            <section className="box" aria-label="Create alert rule">
+            <section className="panel" aria-label="Create alert rule">
               <h2>Create rule</h2>
               <form onSubmit={(e) => void submitCreate(e)}>
                 {createError !== "" && (
@@ -573,7 +573,7 @@ export default function AlertRulesPage() {
           )}
 
           {editingRule !== null && mutable && (
-            <section className="box" aria-label={`Edit rule ${editingRule.name}`}>
+            <section className="panel" aria-label={`Edit rule ${editingRule.name}`}>
               <h2>Edit rule: {editingRule.name}</h2>
               <p className="muted">
                 Lab, metric, and operator cannot change after creation. Device scope can be
@@ -732,7 +732,7 @@ export default function AlertRulesPage() {
           </div>
 
           {rows.length === 0 ? (
-            <div className="box">
+            <div className="panel">
               <p>{filtered ? "No rules match these filters." : "No alert rules exist."}</p>
               {filtered && <p className="muted">Clear a filter to see more rules.</p>}
             </div>
@@ -755,7 +755,7 @@ export default function AlertRulesPage() {
                 </thead>
                 <tbody>
                   {rows.map((rule) => (
-                    <tr key={rule.id}>
+                    <tr key={rule.id} className={rowSpine(rule.is_enabled ? rule.severity : "never_seen")}>
                       <td>{rule.name}</td>
                       <td>{labName(rule.lab_id)}</td>
                       <td>{deviceName(rule.device_id)}</td>
@@ -826,6 +826,6 @@ export default function AlertRulesPage() {
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }

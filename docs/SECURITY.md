@@ -23,7 +23,14 @@ Get approval before installation. Publish the metric inventory and purpose. Coll
 - **Authentication failures are uniform:** missing, unknown, revoked, or expired tokens — and credentials bound to deactivated devices or inactive labs — all return the same `401 UNAUTHENTICATED` (`Invalid or revoked device credential.`), so no state can be probed.
 - **Identity binding:** heartbeat device identity comes from the credential association server-side; body-supplied identity fields are accepted but ignored and can never redirect a heartbeat to another device.
 - **Audit:** enrollment and revocation write `device.enrollment_issued` / `device.credential_revoked` rows (metadata: `hostname`, `lab_id`, `credential_id` only — never raw tokens). Heartbeats write no audit rows.
-- **Deferred:** heartbeat rate limiting is deferred to M9; heartbeat payload size is bounded by schema (required percentages, byte counts, max 32 volumes, length limits).
+- **Throttling:** heartbeats are limited per device (120/min, `429 RATE_LIMITED`, per-process in-memory budget — same single-process assumption as login throttling); CSV exports per account (30/min). Pre-authentication floods stay a reverse-proxy concern. Heartbeat payload size is bounded by schema (required percentages, byte counts, max 32 volumes, length limits).
+
+## Accounts, sessions, and audit (M9)
+- **Account creation is admin-only:** `POST /api/v1/users` (global admin) creates staff/viewer/admin accounts. There is no self-registration and no user delete; deactivation (`is_active=false`) blocks login and invalidates existing sessions through the per-request active-account check.
+- **Password reset revokes sessions:** an admin `PATCH /api/v1/users/{id}` with a new password re-hashes it and revokes every active session of that account, so a stolen session dies with the reset. Tokens and hashes never appear in responses or audit metadata.
+- **Self-lockout guard:** an admin cannot deactivate or change the role of their own account (`409 SELF_LOCKOUT`), so the last signed-in admin cannot strand the deployment.
+- **Audit read is admin-only:** `GET /api/v1/audit-logs` exposes the same allow-listed metadata written by the audit writer; it never contains passwords, hashes, or raw tokens.
+- **Cookie transport:** `LABGUARD_COOKIE_SECURE=1` adds the `Secure` flag to the session cookie. It stays off by default only for the plain-HTTP LAN pilot; any HTTPS deployment must set it. `HttpOnly`, `SameSite=Lax`, `Path=/` are always set.
 
 ## Production checklist
 - [ ] HTTPS and valid certificate.

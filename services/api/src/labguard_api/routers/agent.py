@@ -17,12 +17,14 @@ from sqlalchemy.orm import Session
 
 from labguard_api.database import get_db
 from labguard_api.deps import CurrentDevice
+from labguard_api.errors import ApiError
 from labguard_api.models import Metric, MetricVolume
 from labguard_api.schemas import HeartbeatIn, HeartbeatOut
 from labguard_api.services.alert_evaluator import (
     evaluate_device_presence,
     evaluate_device_telemetry,
 )
+from labguard_api.throttle import heartbeat_allowed
 
 router = APIRouter(prefix="/api/v1/agent", tags=["agent"])
 
@@ -34,6 +36,8 @@ def heartbeat(
     db: Session = Depends(get_db),
 ) -> HeartbeatOut:
     device, credential = device_auth
+    if not heartbeat_allowed(device.id):
+        raise ApiError("RATE_LIMITED", "Too many heartbeats. Slow down and try again shortly.", 429)
     now = datetime.now(timezone.utc)
     metrics = payload.metrics
     row = Metric(

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRequireAuth } from "../../components/TopBar";
+import { SkeletonCards, SkeletonTable } from "../../components/Skeletons";
 import {
   ApiError,
   ageString,
@@ -12,6 +13,7 @@ import {
   type LabOut,
 } from "../../lib/api";
 import { STATUS_LABEL, deviceStatus, type DeviceStatus } from "../../lib/status";
+import { canMutate, rowSpine } from "../../lib/lifecycle";
 
 const TABLE_PAGE_SIZE = 25;
 const INVENTORY_PAGE_SIZE = 100;
@@ -43,6 +45,17 @@ export default function DevicesPage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
   const [message, setMessage] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  // M9 registration form (server enforces lab-manager rights).
+  const [regLabId, setRegLabId] = useState("");
+  const [regHostname, setRegHostname] = useState("");
+  const [regDisplayName, setRegDisplayName] = useState("");
+  const [regError, setRegError] = useState("");
+  const [regMessage, setRegMessage] = useState("");
+  const [regCreatedId, setRegCreatedId] = useState("");
+  const [registering, setRegistering] = useState(false);
+
   const requestId = useRef(0);
   const busy = useRef(false);
 
@@ -64,6 +77,7 @@ export default function DevicesPage() {
     async (signal: AbortSignal, myId: number) => {
       if (busy.current) return;
       busy.current = true;
+      void refreshKey; // registration trigger: a new value re-runs this load
       try {
         const [labsPage, table] = await Promise.all([
           api.labs(100, signal),
@@ -123,7 +137,7 @@ export default function DevicesPage() {
         busy.current = false;
       }
     },
-    [labId, debouncedQuery, activeFilter, page]
+    [labId, debouncedQuery, activeFilter, page, refreshKey]
   );
 
   useEffect(() => {
@@ -169,6 +183,34 @@ export default function DevicesPage() {
     });
   }, [statusFilter, inventory, nowMs, debouncedQuery]);
 
+  async function registerDevice(event: React.FormEvent) {
+    event.preventDefault();
+    setRegError("");
+    setRegMessage("");
+    setRegCreatedId("");
+    if (regLabId === "") {
+      setRegError("Choose a lab.");
+      return;
+    }
+    setRegistering(true);
+    try {
+      const created = await api.createDevice({
+        lab_id: regLabId,
+        hostname: regHostname,
+        display_name: regDisplayName.trim() === "" ? undefined : regDisplayName,
+      });
+      setRegHostname("");
+      setRegDisplayName("");
+      setRegCreatedId(created.id);
+      setRegMessage(`Registered ${created.hostname}. Issue its enrollment token next.`);
+      setRefreshKey((key) => key + 1);
+    } catch (err) {
+      setRegError(err instanceof Error ? err.message : "Could not register the device.");
+    } finally {
+      setRegistering(false);
+    }
+  }
+
   if (auth.state === "loading") return <p>Checking sign-in…</p>;
   if (auth.state === "denied") return <p>Redirecting to login…</p>;
   if (auth.state === "error")
@@ -187,20 +229,96 @@ export default function DevicesPage() {
     : visibleRows;
 
   return (
-    <>
-      <h1>Devices</h1>
+    <div className="fade-in">
+      <h1>Campus Workstation Fleet</h1>
       <p className="page-sub">
-        Every device your account may see. Status is computed from the
+        Every enrolled lab computer authorized for telemetry. Status is computed from the
         server-recorded last heartbeat (online ≤120s, stale ≤600s).
       </p>
 
-      {state === "loading" && <p>Loading devices…</p>}
+      {state === "loading" && (
+        <div className="fade-in">
+          <SkeletonCards count={3} />
+          <SkeletonTable columns={6} rows={8} />
+        </div>
+      )}
       {state === "error" && (
         <div className="box" role="alert">
           <p>Could not load devices.</p>
           <p className="muted">{message}</p>
         </div>
       )}
+
+      {auth.user !== null && canMutate(auth.user) && (
+        <details className="panel">
+          <summary>
+            <strong>Register a device</strong>
+          </summary>
+          <p className="muted">
+            Register an approved lab PC, then issue its enrollment token on the
+            device page. Lab managers only; other accounts get a 403.
+          </p>
+          {regError !== "" && (
+            <div className="box" role="alert">
+              <p>{regError}</p>
+            </div>
+          )}
+          {regMessage !== "" && (
+            <div className="box" role="status">
+              <p>
+                {regMessage}{" "}
+                {regCreatedId !== "" && (
+                  <Link href={`/devices/${regCreatedId}`}>Open device</Link>
+                )}
+              </p>
+            </div>
+          )}
+          <form className="filters" onSubmit={(e) => void registerDevice(e)}>
+            <div className="field">
+              <label htmlFor="reg-lab">Lab</label>
+              <select
+                id="reg-lab"
+                value={regLabId}
+                onChange={(e) => setRegLabId(e.target.value)}
+                required
+              >
+                <option value="">Choose a lab…</option>
+                {labs.map((lab) => (
+                  <option key={lab.id} value={lab.id}>
+                    {lab.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="reg-hostname">Hostname</label>
+              <input
+                id="reg-hostname"
+                type="text"
+                maxLength={255}
+                placeholder="lab-pc-01"
+                value={regHostname}
+                onChange={(e) => setRegHostname(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="reg-display">Display name (optional)</label>
+              <input
+                id="reg-display"
+                type="text"
+                maxLength={255}
+                value={regDisplayName}
+                onChange={(e) => setRegDisplayName(e.target.value)}
+              />
+            </div>
+            <button type="submit" className="primary" disabled={registering}>
+              {registering ? "Registering…" : "Register device"}
+            </button>
+          </form>
+        </details>
+      )}
+
       {state === "ok" && (
         <>
           <div className="summary-row" aria-label="Device status summary">
@@ -208,11 +326,11 @@ export default function DevicesPage() {
               <div className="count num">{inventoryTotal}</div>
               <div className="label">Visible devices</div>
             </div>
-            <div className="summary-cell">
+            <div className="summary-cell cue-ok">
               <div className="count num">{counts.online}</div>
               <div className="label">Online</div>
             </div>
-            <div className="summary-cell">
+            <div className="summary-cell cue-warn">
               <div className="count num">{counts.stale + counts.offline}</div>
               <div className="label">Stale / offline</div>
             </div>
@@ -296,7 +414,7 @@ export default function DevicesPage() {
           )}
 
           {pageRows.length === 0 ? (
-            <div className="box">
+            <div className="panel">
               <p>No devices match these filters.</p>
             </div>
           ) : (
@@ -316,21 +434,28 @@ export default function DevicesPage() {
                   {pageRows.map((device) => {
                     const status = statusOf(device, nowMs);
                     return (
-                      <tr key={device.id}>
-                        <td>
-                          <Link href={`/devices/${device.id}`}>{device.hostname}</Link>
+                      <tr key={device.id} className={rowSpine(status)}>
+                        <td className="mono">
+                          <Link href={`/devices/${device.id}`} style={{ fontWeight: 600 }}>{device.hostname}</Link>
                           {device.display_name && (
                             <span className="muted"> · {device.display_name}</span>
                           )}
                         </td>
                         <td>{labName(device.lab_id)}</td>
-                        <td>{device.platform ?? "—"}</td>
-                        <td>{device.agent_version ?? "—"}</td>
+                        <td>
+                          {device.platform ? (
+                            <span className="platform-tag">{device.platform}</span>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td className="mono">{device.agent_version ?? "—"}</td>
                         <td className="num">
                           {ageString(parseServerTime(device.last_seen_at), nowMs)}
                         </td>
                         <td>
                           <span className={`badge badge-${status}`}>
+                            {status === "online" && <span className="pulse-dot" />}
                             {STATUS_LABEL[status]}
                           </span>
                         </td>
@@ -366,6 +491,6 @@ export default function DevicesPage() {
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }

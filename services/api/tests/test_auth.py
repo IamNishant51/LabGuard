@@ -45,9 +45,11 @@ def test_wrong_password_and_unknown_user_share_response(client: TestClient, db: 
     )
     assert bad_password.status_code == 401
     assert unknown.status_code == 401
-    assert bad_password.json() == unknown.json() == {
-        "error": {"code": "UNAUTHENTICATED", "message": "Authentication is required."}
-    }
+    assert (
+        bad_password.json()
+        == unknown.json()
+        == {"error": {"code": "UNAUTHENTICATED", "message": "Authentication is required."}}
+    )
 
 
 def test_inactive_user_cannot_login(client: TestClient, db: Session) -> None:
@@ -145,12 +147,28 @@ def test_second_user_model_defaults(db: Session) -> None:
 def test_garbage_session_token_is_401_not_500(client: TestClient, db: Session) -> None:
     make_user(db, email=ADMIN_EMAIL, password=ADMIN_PASSWORD, role=Role.ADMIN)
     for bad in ("not-a-real-token", "%ff%00", "a" * 5000):
-        response = client.get(
-            "/api/v1/auth/me", headers={"Authorization": f"Bearer {bad}"}
-        )
+        response = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {bad}"})
         assert response.status_code == 401, bad
         assert response.json()["error"]["code"] == "UNAUTHENTICATED"
     # Non-ascii input must hash (never raise) so it resolves to "unknown
     # session" instead of a 500; httpx cannot transmit such headers, so this
     # exercises the hashing layer directly.
     assert hash_session_token("héllo-wörld") != hash_session_token("other")
+
+
+def test_cookie_secure_follows_env(client: TestClient, db: Session, monkeypatch) -> None:
+    """LABGUARD_COOKIE_SECURE=1 adds Secure; the plain-HTTP pilot default does not."""
+    make_user(db, email=ADMIN_EMAIL, password=ADMIN_PASSWORD, role=Role.ADMIN)
+    payload = {"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}
+
+    monkeypatch.delenv("LABGUARD_COOKIE_SECURE", raising=False)
+    plain = client.post("/api/v1/auth/login", json=payload)
+    assert plain.status_code == 200, plain.text
+    cookie = plain.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=lax" in cookie
+    assert "secure" not in cookie
+
+    monkeypatch.setenv("LABGUARD_COOKIE_SECURE", "1")
+    secure = client.post("/api/v1/auth/login", json=payload)
+    assert secure.status_code == 200, secure.text
+    assert "secure" in secure.headers["set-cookie"].lower()

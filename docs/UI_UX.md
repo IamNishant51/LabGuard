@@ -1,54 +1,45 @@
 # UI/UX design system
 
 ## Direction
-A restrained professional operations tool for lab staff. Optimize for scanability, useful tables, clear status, and quick workflows. Avoid generic AI-generated dashboard styling: no decorative gradients/blobs, glassmorphism, glowing borders, giant hero art, or meaningless charts.
+A dignified, authoritative collegiate operations tool designed for university and college computer lab administrators, faculty, and IT staff. Optimize for scanability, dense and readable data ledgers, clear hardware health, and quick operator workflows. Strictly avoid generic AI-generated dashboard tropes: no decorative blobs, floating glassmorphism blur cards, glowing neon borders, giant hero artwork, or meaningless cards.
 
-## Tokens
-- Background `#F8FAFC`
-- Surface `#FFFFFF`
-- Foreground `#0F172A`
-- Muted text `#64748B`
-- Border `#E2E8F0`
-- Primary navy `#0A192F`
-- Accent orange `#F97316` (sparingly)
-- Success `#15803D`
-- Warning `#B45309`
-- Danger `#B91C1C`
-- Info `#0369A1`
-Use CSS variables. Check contrast. Never communicate status by color alone.
+## Tokens (Collegiate Fleet Operations System)
+- Background `#F4F6FA`, surface `#FFFFFF`, inset wash `#EDF2F7`
+- Foreground `#0F172A`, muted text `#475569` (high contrast WCAG AA compliant)
+- Border `#D1D9E2`, strong border `#94A3B8`, subtle border `#E2E8F0`
+- Collegiate Ink `#0C1A2E` (top bar, primary buttons), ink hover `#07101D`, ink mid `#162A45`
+- Signal `#D97706` (active-nav indicator, items requiring intervention)
+- Focus `#2563EB` (visible 2px focus ring with 2px offset everywhere)
+- Status stamps (accessible tinted fill + border + text label together):
+  - ok / online: Oxford Forest `#15803D` on `#ECFDF5`, border `#A7F3D0`
+  - warn / stale: Collegiate Amber `#B45309` on `#FFFBEB`, border `#FDE68A`
+  - bad / offline: Cardinal Crimson `#B91C1C` on `#FEF2F2`, border `#FECACA`
+  - info / queued: Academic Cobalt `#1D4ED8` on `#EFF6FF`, border `#BFDBFE`
+  - neutral / deactivated: Slate `#475569` on `#F1F5F9`, border `#CBD5E1`
+- Radius: `4px` (stamps/inputs), `8px` (cards/panels), `12px` (modals); mono stack for hostnames, IDs, IPs, and timestamps.
+- Dark scheme mirrors the same collegiate roles with midnight study hall slate (`#090E17` / `#111A27`).
+
+## Motion & Subtle Micro-Interactions (Native CSS, Zero Dependency)
+- **Skeleton Shimmer**: Zero-layout-shift shimmering placeholders (`@keyframes shimmer` 1.8s) for summary cards, ledger tables, charts, and detail views while fetching data.
+- **Live Heartbeat Pulse**: Real-time pulsating emerald indicator (`@keyframes pulseDot`) next to active online workstations.
+- **Micro-Transitions**: Fast 140ms `ease` on buttons, row hover highlights, select menus, and link underlines.
+- **Action Spinners**: Compact rotating loader (`.spin`) for in-flight button actions (e.g. Syncing, Acknowledging, Enrolling).
+- **Smooth Entry**: Subtle 200ms cubic-bezier entry (`.fade-in`) on page navigation.
+- **Accessibility**: `@media (prefers-reduced-motion: reduce)` strictly eliminates all transitions, shimmers, and animations.
 
 ## Typography
-Use Inter or system sans-serif. Prefer a locally available/bundled font if the deployment may be offline.
-- Page title 24–30px, weight 600.
-- Section title 15–18px, weight 600.
-- Body 14–15px, line-height 1.45–1.6.
-- Table 13–14px.
-- Metadata 12–13px but readable.
-Use tabular numerals for metric values. Limit font sizes and all-caps labels.
+Use system sans-serif (offline-safe); mono only for IDs, hostnames, agent versions, and timestamps.
+- Page title 22px, weight 700.
+- Section title 14px, weight 700 uppercase, with a 1px border rule.
+- Body 14px, line-height 1.55.
+- Table 13.5px; `th` 11px/700/uppercase.
+- Numbers and timestamps use `font-variant-numeric: tabular-nums` for alignment.
 
 ## Layout
-- Desktop content max width around 1440px.
-- Sidebar 224–248px; collapsible on smaller screens.
-- Top bar 56–64px.
-- 4px spacing base; common gaps 8/12/16/20/24/32px.
-- Page padding 24px desktop, 16px mobile.
-- Subtle 1px borders; shadows rare; radius 8–10px.
-- Don't use a card for every field.
-
-## Navigation
-Overview, Devices, Alerts, Incidents, Reports, Settings (admin only). Compact icon+label sidebar with active state. Use Lucide consistently, not emoji.
-
-## Overview
-Header with title, last refresh, refresh action. Four compact summaries: Reporting, Delayed, Not reporting, Open alerts. Then actionable device table and recent alerts. Do not let decorative charts displace the table.
-
-## Device list/detail
-Search hostname/display name; filter lab/status/active; server-side pagination; deterministic sort. Device detail shows lab, status, platform, last seen, CPU/RAM/disk, bounded history charts, recent alerts/incidents. Never imply history exists if there are no samples.
-
-## States and interaction
-Every page needs loading, empty, error, populated, and filtered-empty states. Keep prior data visible during background refresh when sensible. Debounce search and ignore stale responses. Use field-level validation, keyboard support, visible focus, accessible labels, and clear action feedback. Confirm consequential changes.
-
-## Responsive
-Test 1440px, 1024px, 390px. Collapse sidebar; make tables scroll or become a concise list; filters wrap or move to a drawer; charts must not clip. Keep status and critical alerts visible.
+- Desktop content max width 1200px.
+- Institutional Top Bar 56px with collegiate monogram shield, department subtitle, user avatar with role chip (`Admin` / `Staff` / `Viewer`), and mobile overflow menu.
+- Tables are ledgers: inset header row, sticky headers on desktop, row hover, and a 3.5px colored status spine on the first cell.
+- Responsive horizontal table wrapper with smooth scroll.
 
 ## Done checklist
-API-backed values or visibly labelled demo data; keyboard-only flow; readable contrast; no dead buttons; no unused charts/decorations; loading/empty/error states; responsive layout.
+API-backed values; keyboard-only navigation; accessible contrast; skeleton loading states on all asynchronous data; subtle restrained micro-animations; zero external CSS or icon libraries.

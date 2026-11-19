@@ -246,12 +246,8 @@ def test_enrollment_authorization(client: TestClient, db: Session) -> None:
     outsider = make_user(db, email="outsider@college.example", role=Role.STAFF)
     db.add_all(
         [
-            LabMembership(
-                user_id=viewer.id, lab_id=uuid.UUID(lab_a["id"]), role=Role.VIEWER
-            ),
-            LabMembership(
-                user_id=manager.id, lab_id=uuid.UUID(lab_a["id"]), role=Role.ADMIN
-            ),
+            LabMembership(user_id=viewer.id, lab_id=uuid.UUID(lab_a["id"]), role=Role.VIEWER),
+            LabMembership(user_id=manager.id, lab_id=uuid.UUID(lab_a["id"]), role=Role.ADMIN),
         ]
     )
     db.flush()
@@ -268,30 +264,22 @@ def test_enrollment_authorization(client: TestClient, db: Session) -> None:
     # Lab members without the manager role get 403; outsiders get 404.
     device_a = _device(manager_client, lab_a["id"])
     assert (
-        viewer_client.post(f"/api/v1/devices/{device_a['id']}/enrollment-token").status_code
-        == 403
+        viewer_client.post(f"/api/v1/devices/{device_a['id']}/enrollment-token").status_code == 403
     )
-    assert (
-        viewer_client.post(f"/api/v1/devices/{device_a['id']}/revoke-agent").status_code
-        == 403
-    )
+    assert viewer_client.post(f"/api/v1/devices/{device_a['id']}/revoke-agent").status_code == 403
     assert (
         outsider_client.post(f"/api/v1/devices/{device_a['id']}/enrollment-token").status_code
         == 404
     )
     # Cross-lab enrollment reads as a missing device, never a lab problem.
     assert (
-        manager_client.post(
-            f"/api/v1/devices/{device_b['id']}/enrollment-token"
-        ).status_code
-        == 404
+        manager_client.post(f"/api/v1/devices/{device_b['id']}/enrollment-token").status_code == 404
     )
     missing = manager_client.post(f"/api/v1/devices/{uuid.uuid4()}/enrollment-token")
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "DEVICE_NOT_FOUND"
     assert (
-        manager_client.post(f"/api/v1/devices/{device_a['id']}/enrollment-token").status_code
-        == 201
+        manager_client.post(f"/api/v1/devices/{device_a['id']}/enrollment-token").status_code == 201
     )
 
 
@@ -312,15 +300,43 @@ def test_heartbeat_payload_validation(client: TestClient, db: Session) -> None:
         {"metrics": metrics(cpu_percent=-1)},
         {"metrics": metrics(memory_percent=100.1)},
         {"metrics": metrics(memory_used_bytes=-1)},
-        {"metrics": metrics(volumes=[{
-            "label": "C:", "disk_percent": 0, "used_bytes": 0, "total_bytes": 1,
-        }] * 33)},
-        {"metrics": metrics(volumes=[{
-            "label": "  ", "disk_percent": 0, "used_bytes": 0, "total_bytes": 1,
-        }])},
-        {"metrics": metrics(volumes=[{
-            "label": "C:", "disk_percent": 100.5, "used_bytes": 0, "total_bytes": 1,
-        }])},
+        {
+            "metrics": metrics(
+                volumes=[
+                    {
+                        "label": "C:",
+                        "disk_percent": 0,
+                        "used_bytes": 0,
+                        "total_bytes": 1,
+                    }
+                ]
+                * 33
+            )
+        },
+        {
+            "metrics": metrics(
+                volumes=[
+                    {
+                        "label": "  ",
+                        "disk_percent": 0,
+                        "used_bytes": 0,
+                        "total_bytes": 1,
+                    }
+                ]
+            )
+        },
+        {
+            "metrics": metrics(
+                volumes=[
+                    {
+                        "label": "C:",
+                        "disk_percent": 100.5,
+                        "used_bytes": 0,
+                        "total_bytes": 1,
+                    }
+                ]
+            )
+        },
         {"platform": "x" * 33, "metrics": metrics()},
     ]
     for payload in bad_payloads:
@@ -329,9 +345,7 @@ def test_heartbeat_payload_validation(client: TestClient, db: Session) -> None:
     assert db.scalars(select(Metric)).all() == []
 
 
-def test_audit_rows_for_lifecycle_and_no_row_for_heartbeat(
-    client: TestClient, db: Session
-) -> None:
+def test_audit_rows_for_lifecycle_and_no_row_for_heartbeat(client: TestClient, db: Session) -> None:
     _admin(client, db)
     lab = _lab(client)
     device = _device(client, lab["id"])
@@ -354,17 +368,22 @@ def test_audit_rows_for_lifecycle_and_no_row_for_heartbeat(
     # No secret material anywhere in the audit trail.
     for row in db.scalars(select(AuditLog)).all():
         assert set(row.meta or {}) <= {
-            "hostname", "lab_id", "display_name", "platform",
-            "agent_version", "is_active", "changed", "credential_id",
+            "hostname",
+            "lab_id",
+            "display_name",
+            "platform",
+            "agent_version",
+            "is_active",
+            "changed",
+            "credential_id",
+            "name",
         }
         assert body["token"] not in str(row.meta)
         assert hash_device_token(body["token"]) not in str(row.meta)
 
 
 def test_duplicate_token_hash_rejected_by_constraint(db: Session) -> None:
-    credential = AgentCredential(
-        device_id=uuid.uuid4(), token_hash="0" * 64
-    )
+    credential = AgentCredential(device_id=uuid.uuid4(), token_hash="0" * 64)
     db.add(credential)
     db.flush()
     db.add(AgentCredential(device_id=uuid.uuid4(), token_hash="0" * 64))

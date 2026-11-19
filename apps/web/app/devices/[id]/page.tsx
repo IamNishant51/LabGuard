@@ -5,15 +5,18 @@ import { useParams } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TimeChart, { type ChartPoint } from "../../../components/TimeChart";
 import { useRequireAuth } from "../../../components/TopBar";
+import { SkeletonChart, SkeletonDetail, SkeletonText } from "../../../components/Skeletons";
 import {
   ApiError,
   ageString,
   api,
   parseServerTime,
   type DeviceOut,
+  type EnrollmentTokenOut,
   type MetricOut,
 } from "../../../lib/api";
 import { STATUS_LABEL, deviceStatus } from "../../../lib/status";
+import { canMutate } from "../../../lib/lifecycle";
 
 const RANGES = [
   { key: "1h", label: "1 hour", ms: 1 * 3600_000 },
@@ -53,6 +56,10 @@ export default function DeviceDetailPage() {
   const [volumeLabel, setVolumeLabel] = useState<string>("");
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [token, setToken] = useState<EnrollmentTokenOut | null>(null);
+  const [credMessage, setCredMessage] = useState("");
+  const [credError, setCredError] = useState("");
+  const [credBusy, setCredBusy] = useState(false);
   const requestId = useRef(0);
   const busy = useRef(false);
 
@@ -189,7 +196,7 @@ export default function DeviceDetailPage() {
   if (state.kind === "loading") return <p>Loading device…</p>;
   if (state.kind === "not-found")
     return (
-      <div className="box">
+      <div className="panel">
         <h1>Device not found</h1>
         <p className="muted">
           This device does not exist or your account may not see it.{" "}
@@ -204,28 +211,110 @@ export default function DeviceDetailPage() {
         <p className="muted">{state.message}</p>
       </div>
     );
-  if (device === null) return <p>Loading device…</p>;
+  if (device === null) {
+    return (
+      <div className="fade-in">
+        <p className="crumb">
+          <Link href="/devices">Devices</Link> / Workstation Profile
+        </p>
+        <SkeletonText width="280px" height="28px" className="mb" />
+        <SkeletonDetail />
+        <SkeletonChart />
+      </div>
+    );
+  }
 
   const status = deviceStatus(parseServerTime(device.last_seen_at), nowMs);
+  // Captured so handlers (hoisted) keep the non-null narrowing.
+  const currentDevice = device;
+
+  async function issueToken() {
+    setCredError("");
+    setCredMessage("");
+    setCredBusy(true);
+    try {
+      setToken(await api.issueEnrollmentToken(id));
+    } catch (err) {
+      setCredError(err instanceof Error ? err.message : "Could not issue a token.");
+    } finally {
+      setCredBusy(false);
+    }
+  }
+
+  async function revokeToken() {
+    if (!window.confirm("Revoke every active agent credential for this device?")) return;
+    setCredError("");
+    setCredMessage("");
+    setCredBusy(true);
+    try {
+      const result = await api.revokeAgent(id);
+      setToken(null);
+      setCredMessage(
+        result.revoked === 0
+          ? "No active credentials to revoke."
+          : `Revoked ${result.revoked} credential${result.revoked === 1 ? "" : "s"}.`
+      );
+    } catch (err) {
+      setCredError(err instanceof Error ? err.message : "Could not revoke credentials.");
+    } finally {
+      setCredBusy(false);
+    }
+  }
+
+  async function toggleActive() {
+    if (
+      currentDevice.is_active &&
+      !window.confirm("Deactivate this device? Its agent stops reporting.")
+    ) {
+      return;
+    }
+    setCredError("");
+    setCredMessage("");
+    setCredBusy(true);
+    try {
+      const updated = await api.updateDevice(id, { is_active: !currentDevice.is_active });
+      setDevice(updated);
+      setCredMessage(updated.is_active ? "Device reactivated." : "Device deactivated.");
+    } catch (err) {
+      setCredError(err instanceof Error ? err.message : "Could not change the device state.");
+    } finally {
+      setCredBusy(false);
+    }
+  }
+
+  async function copyToken() {
+    if (token === null) return;
+    try {
+      await navigator.clipboard.writeText(token.token);
+      setCredMessage("Token copied to the clipboard.");
+    } catch {
+      setCredError("Clipboard unavailable; select the token and copy it manually.");
+    }
+  }
 
   return (
-    <>
-      <p className="muted" style={{ margin: "0 0 4px" }}>
-        <Link href="/devices">Devices</Link> / {device.hostname}
+    <div className="fade-in">
+      <p className="crumb">
+        <Link href="/devices">Devices</Link> / <span className="mono">{device.hostname}</span>
       </p>
       <h1>{device.display_name || device.hostname}</h1>
       <p className="page-sub">
-        <span className={`badge badge-${status}`}>{STATUS_LABEL[status]}</span>
+        <span className={`badge badge-${status}`}>
+          {status === "online" && <span className="pulse-dot" />}
+          {STATUS_LABEL[status]}
+        </span>
       </p>
 
-      <div className="box">
+      <div className="panel">
         <dl className="kv">
           <dt>Hostname</dt>
-          <dd>{device.hostname}</dd>
+          <dd className="mono"><strong>{device.hostname}</strong></dd>
           <dt>Platform</dt>
-          <dd>{device.platform ?? "—"}</dd>
+          <dd>
+            {device.platform ? <span className="platform-tag">{device.platform}</span> : "—"}
+          </dd>
           <dt>Agent version</dt>
-          <dd>{device.agent_version ?? "—"}</dd>
+          <dd className="mono">{device.agent_version ?? "—"}</dd>
           <dt>Last heartbeat</dt>
           <dd className="num">{ageString(parseServerTime(device.last_seen_at), nowMs)}</dd>
           <dt>Status</dt>
@@ -233,24 +322,108 @@ export default function DeviceDetailPage() {
         </dl>
       </div>
 
+      {auth.user !== null && canMutate(auth.user) && (
+        <div className="panel">
+          <h2 className="mt0">Agent enrollment</h2>
+          <p className="muted">
+            Issue a per-device bearer token and configure the agent with it.
+            The token is shown once here; only its hash is stored. Revocation
+            is the only lifecycle control. Lab managers only.
+          </p>
+          {credError !== "" && (
+            <div className="box" role="alert">
+              <p>{credError}</p>
+            </div>
+          )}
+          {credMessage !== "" && (
+            <div className="box" role="status">
+              <p>{credMessage}</p>
+            </div>
+          )}
+          {token !== null && (
+            <div className="box" role="status">
+              <p>
+                <strong>Copy this token now — it will not be shown again.</strong>
+              </p>
+              <p className="mono pre-wrap">{token.token}</p>
+              <div className="row-actions">
+                <button type="button" className="ghost" onClick={() => void copyToken()}>
+                  Copy token
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="row-actions">
+            <button
+              type="button"
+              className="primary"
+              disabled={credBusy}
+              onClick={() => void issueToken()}
+            >
+              Issue enrollment token
+            </button>
+            <button
+              type="button"
+              className="ghost"
+              disabled={credBusy}
+              onClick={() => void revokeToken()}
+            >
+              Revoke agent credentials
+            </button>
+            <button
+              type="button"
+              className="ghost"
+              disabled={credBusy}
+              onClick={() => void toggleActive()}
+            >
+              {device.is_active ? "Deactivate device" : "Reactivate device"}
+            </button>
+          </div>
+        </div>
+      )}
+
       <h2>Latest readings</h2>
       {latest === null ? (
-        <div className="box">
+        <div className="panel">
           <p className="muted">No heartbeat samples recorded for this device yet.</p>
         </div>
       ) : (
-        <div className="box">
+        <div className="panel">
           <dl className="kv">
             <dt>CPU</dt>
-            <dd className="num">{latest.cpu_percent.toFixed(1)}%</dd>
+            <dd>
+              <div className="num" style={{ fontWeight: 600 }}>{latest.cpu_percent.toFixed(1)}%</div>
+              <div className="progress-track" style={{ maxWidth: "240px" }}>
+                <div
+                  className={`progress-fill ${latest.cpu_percent > 85 ? "bad" : latest.cpu_percent > 70 ? "warn" : "ok"}`}
+                  style={{ width: `${Math.min(100, Math.max(0, latest.cpu_percent))}%` }}
+                />
+              </div>
+            </dd>
             <dt>Memory</dt>
-            <dd className="num">{latest.memory_percent.toFixed(1)}%</dd>
+            <dd>
+              <div className="num" style={{ fontWeight: 600 }}>{latest.memory_percent.toFixed(1)}%</div>
+              <div className="progress-track" style={{ maxWidth: "240px" }}>
+                <div
+                  className={`progress-fill ${latest.memory_percent > 85 ? "bad" : latest.memory_percent > 70 ? "warn" : "ok"}`}
+                  style={{ width: `${Math.min(100, Math.max(0, latest.memory_percent))}%` }}
+                />
+              </div>
+            </dd>
             {latest.volumes.map((v) => (
               <Fragment key={v.label}>
                 <dt>Disk {v.label}</dt>
-                <dd className="num">
-                  {v.disk_percent.toFixed(1)}% ({formatBytes(v.used_bytes)} of{" "}
-                  {formatBytes(v.total_bytes)})
+                <dd>
+                  <div className="num">
+                    <strong>{v.disk_percent.toFixed(1)}%</strong> ({formatBytes(v.used_bytes)} of{" "}
+                    {formatBytes(v.total_bytes)})
+                  </div>
+                  <div className="progress-track" style={{ maxWidth: "240px" }}>
+                    <div
+                      className={`progress-fill ${v.disk_percent > 90 ? "bad" : v.disk_percent > 75 ? "warn" : "ok"}`}
+                      style={{ width: `${Math.min(100, Math.max(0, v.disk_percent))}%` }}
+                    />
+                  </div>
                 </dd>
               </Fragment>
             ))}
@@ -279,7 +452,7 @@ export default function DeviceDetailPage() {
         </p>
       )}
       {history.length === 0 ? (
-        <div className="box">
+        <div className="panel">
           <p>
             No samples in this range. Heartbeats arrive about every 30 seconds;
             try a wider range.
@@ -287,8 +460,8 @@ export default function DeviceDetailPage() {
         </div>
       ) : (
         <>
-          <div className="box">
-            <h2 style={{ marginTop: 0 }}>CPU (%)</h2>
+          <div className="panel">
+            <h2>CPU (%)</h2>
             <TimeChart
               title="CPU usage"
               unit="%"
@@ -296,8 +469,8 @@ export default function DeviceDetailPage() {
               emptyText="No CPU samples in this range."
             />
           </div>
-          <div className="box">
-            <h2 style={{ marginTop: 0 }}>Memory (%)</h2>
+          <div className="panel">
+            <h2>Memory (%)</h2>
             <TimeChart
               title="Memory usage"
               unit="%"
@@ -305,10 +478,10 @@ export default function DeviceDetailPage() {
               emptyText="No memory samples in this range."
             />
           </div>
-          <div className="box">
-            <h2 style={{ marginTop: 0 }}>Disk usage (%)</h2>
+          <div className="panel">
+            <h2>Disk usage (%)</h2>
             {volumeLabels.length > 1 && (
-              <div className="field" style={{ marginBottom: 12 }}>
+              <div className="field mb">
                 <span>
                   <label htmlFor="volume">Volume</label>
                 </span>
@@ -334,7 +507,7 @@ export default function DeviceDetailPage() {
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }
 

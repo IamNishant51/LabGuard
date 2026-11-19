@@ -228,9 +228,7 @@ def _active_credential(db: Session, raw_token: str) -> AgentCredential | None:
     comparison — and no timing oracle over token validity — happens here.
     """
     credential = db.scalar(
-        select(AgentCredential).where(
-            AgentCredential.token_hash == hash_device_token(raw_token)
-        )
+        select(AgentCredential).where(AgentCredential.token_hash == hash_device_token(raw_token))
     )
     if credential is None or credential.revoked_at is not None:
         return None
@@ -268,6 +266,4 @@ async def get_current_device(
     return device, credential
 
 
-CurrentDevice: TypeAlias = Annotated[
-    tuple[Device, AgentCredential], Depends(get_current_device)
-]
+CurrentDevice: TypeAlias = Annotated[tuple[Device, AgentCredential], Depends(get_current_device)]

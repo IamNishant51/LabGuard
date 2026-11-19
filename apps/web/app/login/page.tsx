@@ -32,7 +32,17 @@ function LoginForm() {
     try {
       await api.login(cleanEmail, password);
       // Password is never stored or logged; the session lives in an
-      // HttpOnly cookie managed by the API.
+      // HttpOnly cookie managed by the API. A 200 without a usable cookie
+      // means the API sits on another hostname (SameSite=Lax drops it) —
+      // say so instead of bouncing back to this form.
+      try {
+        await api.me();
+      } catch {
+        setServerError(
+          "Signed in, but the browser dropped the session cookie. The API must use the same hostname as this page (only the port may differ)."
+        );
+        return;
+      }
       setPassword("");
       const target = next.startsWith("/") && !next.startsWith("//") ? next : "/devices";
       router.replace(target);
@@ -48,27 +58,37 @@ function LoginForm() {
   }
 
   return (
-    <>
-      <h1>Log in</h1>
-      <p className="page-sub">Use your LabGuard staff account to open the device console.</p>
-      <form onSubmit={onSubmit} className="form-narrow" noValidate={false}>
+    <div className="login-wrap fade-in">
+      <div style={{ textAlign: "center", marginBottom: "20px" }}>
+        <span className="crest-badge" style={{ width: "36px", height: "36px", fontSize: "15px", marginBottom: "8px" }} aria-hidden="true">
+          LG
+        </span>
+        <h1 style={{ justifyContent: "center" }}>Lab Operations Sign-In</h1>
+        <p className="page-sub" style={{ margin: "0 auto" }}>
+          Campus workstation fleet monitoring console. Authorized staff credentials required.
+        </p>
+      </div>
+
+      <form onSubmit={onSubmit} className="form-narrow stack" noValidate={false}>
         <div className="field">
-          <label htmlFor="email">Email</label>
+          <label htmlFor="email">Campus Email</label>
           <input
             id="email"
             type="email"
             autoComplete="username"
+            placeholder="instructor@college.example"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
           />
         </div>
-        <div className="field" style={{ marginTop: 12 }}>
+        <div className="field">
           <label htmlFor="password">Password</label>
           <input
             id="password"
             type="password"
             autoComplete="current-password"
+            placeholder="••••••••••••"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
@@ -84,13 +104,23 @@ function LoginForm() {
             {serverError}
           </p>
         )}
-        <div style={{ marginTop: 16 }}>
+        <div style={{ marginTop: "8px" }}>
           <button type="submit" className="primary" disabled={busy}>
-            {busy ? "Logging in…" : "Log in"}
+            {busy ? (
+              <>
+                <span className="spin">↻</span> Authenticating…
+              </>
+            ) : (
+              "Sign In to Console"
+            )}
           </button>
         </div>
+
+        <p className="campus-notice">
+          LabGuard strictly logs hardware health and presence. Personal files, screens, and keystrokes are never monitored.
+        </p>
       </form>
-    </>
+    </div>
   );
 }
 

@@ -39,6 +39,13 @@ ALERT_RULE_ENABLED = "alert_rule.enabled"
 ALERT_RULE_DISABLED = "alert_rule.disabled"
 ALERT_ACKNOWLEDGED = "alert.acknowledged"
 ALERT_RESOLVED = "alert.resolved"
+LAB_CREATED = "lab.created"
+LAB_UPDATED = "lab.updated"
+LAB_MEMBER_ADDED = "lab_member.added"
+LAB_MEMBER_UPDATED = "lab_member.updated"
+LAB_MEMBER_REMOVED = "lab_member.removed"
+USER_CREATED = "user.created"
+USER_UPDATED = "user.updated"
 INCIDENT_CREATED = "incident.created"
 INCIDENT_UPDATED = "incident.updated"
 INCIDENT_ACKNOWLEDGED = "incident.acknowledged"
@@ -61,7 +68,21 @@ ALERT_ACTIONS = frozenset(
     }
 )
 
-ALL_ACTIONS = DEVICE_ACTIONS | ALERT_ACTIONS
+ALL_ACTIONS = (
+    DEVICE_ACTIONS
+    | ALERT_ACTIONS
+    | frozenset(
+        {
+            LAB_CREATED,
+            LAB_UPDATED,
+            LAB_MEMBER_ADDED,
+            LAB_MEMBER_UPDATED,
+            LAB_MEMBER_REMOVED,
+            USER_CREATED,
+            USER_UPDATED,
+        }
+    )
+)
 
 # Never secrets, tokens, hashes, or free-form user input beyond the values below.
 # ``credential_id`` is a non-secret UUID identifying which credential row an
@@ -87,6 +108,9 @@ METADATA_KEYS = frozenset(
         "threshold",
         "severity",
         "state",
+        "email",
+        "role",
+        "user_id",
     }
 )
 

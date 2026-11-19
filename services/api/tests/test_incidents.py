@@ -12,14 +12,36 @@ from labguard_api.models import AuditLog, LabMembership, Role
 from tests.conftest import login, make_user
 
 INCIDENT_KEYS = {
-    "id", "lab_id", "title", "description", "severity", "state",
-    "alert_count", "acknowledged_at", "acknowledged_by", "resolved_at",
-    "resolved_by", "resolution_notes", "created_at", "updated_at",
+    "id",
+    "lab_id",
+    "title",
+    "description",
+    "severity",
+    "state",
+    "alert_count",
+    "acknowledged_at",
+    "acknowledged_by",
+    "resolved_at",
+    "resolved_by",
+    "resolution_notes",
+    "created_at",
+    "updated_at",
 }
 ALERT_KEYS = {
-    "id", "rule_id", "lab_id", "device_id", "triggered_value", "threshold",
-    "severity", "state", "opened_at", "acknowledged_at", "acknowledged_by",
-    "resolved_at", "resolved_by", "updated_at",
+    "id",
+    "rule_id",
+    "lab_id",
+    "device_id",
+    "triggered_value",
+    "threshold",
+    "severity",
+    "state",
+    "opened_at",
+    "acknowledged_at",
+    "acknowledged_by",
+    "resolved_at",
+    "resolved_by",
+    "updated_at",
 }
 
 
@@ -29,9 +51,7 @@ def _login_as(client: TestClient, db: Session, email: str, role: str) -> None:
     login(client, email, "password-1234-abcdef")
 
 
-def _login_member(
-    client: TestClient, db: Session, email: str, lab_id: str, lab_role: str
-) -> None:
+def _login_member(client: TestClient, db: Session, email: str, lab_id: str, lab_role: str) -> None:
     user = make_user(db, email=email, role=Role.VIEWER)
     db.add(LabMembership(user_id=user.id, lab_id=uuid.UUID(lab_id), role=lab_role))
     db.commit()
@@ -45,9 +65,7 @@ def _lab(client: TestClient, name: str = "Physics Lab") -> dict:
 
 
 def _device(client: TestClient, lab_id: str, hostname: str) -> dict:
-    response = client.post(
-        "/api/v1/devices", json={"lab_id": lab_id, "hostname": hostname}
-    )
+    response = client.post("/api/v1/devices", json={"lab_id": lab_id, "hostname": hostname})
     assert response.status_code == 201, response.text
     return response.json()
 
@@ -216,9 +234,7 @@ def test_operator_can_create(client: TestClient, db: Session) -> None:
     assert response.status_code == 201, response.text
 
 
-def test_global_admin_can_create_without_membership(
-    client: TestClient, db: Session
-) -> None:
+def test_global_admin_can_create_without_membership(client: TestClient, db: Session) -> None:
     lab = _setup_lab(client, db)
     alert_id = _alert_ids(client)[0]
     _login_as(client, db, "root@college.example", Role.ADMIN)
@@ -266,9 +282,7 @@ def test_list_filters_and_pagination(client: TestClient, db: Session) -> None:
     device_id = second["alerts"][0]["device_id"]
     by_device = client.get("/api/v1/incidents", params={"device_id": device_id}).json()
     assert by_device["total"] == 1 and by_device["items"][0]["id"] == second["id"]
-    paged = client.get(
-        "/api/v1/incidents", params={"page": 2, "page_size": 1}
-    ).json()
+    paged = client.get("/api/v1/incidents", params={"page": 2, "page_size": 1}).json()
     assert (paged["total"], paged["page"], len(paged["items"])) == (2, 2, 1)
     bad = client.get("/api/v1/incidents", params={"state": "bogus"})
     assert bad.status_code == 422
@@ -366,21 +380,15 @@ def test_attach_alert(client: TestClient, db: Session) -> None:
     assert len(_audits(db, "incident.alert_attached")) == 2
 
 
-def test_attach_duplicate_and_elsewhere_rejected(
-    client: TestClient, db: Session
-) -> None:
+def test_attach_duplicate_and_elsewhere_rejected(client: TestClient, db: Session) -> None:
     lab = _setup_lab(client, db)
     alert_ids = _alert_ids(client)
     first = _create(client, lab["id"], [alert_ids[0]]).json()["id"]
-    dupe = client.post(
-        f"/api/v1/incidents/{first}/alerts", json={"alert_id": alert_ids[0]}
-    )
+    dupe = client.post(f"/api/v1/incidents/{first}/alerts", json={"alert_id": alert_ids[0]})
     assert dupe.status_code == 409
     assert dupe.json()["error"]["code"] == "ALERT_ALREADY_ATTACHED"
     second = _create(client, lab["id"], [alert_ids[1]]).json()["id"]
-    clash = client.post(
-        f"/api/v1/incidents/{second}/alerts", json={"alert_id": alert_ids[0]}
-    )
+    clash = client.post(f"/api/v1/incidents/{second}/alerts", json={"alert_id": alert_ids[0]})
     assert clash.status_code == 409
     assert clash.json()["error"]["code"] == "ALERT_ALREADY_ATTACHED"
     assert client.get(f"/api/v1/incidents/{first}").json()["alert_count"] == 1
@@ -389,20 +397,16 @@ def test_attach_duplicate_and_elsewhere_rejected(
 def test_attach_cross_lab_masked(client: TestClient, db: Session) -> None:
     lab_a = _setup_lab(client, db, "lab-a", "Lab A")
     lab_b = _setup_lab(client, db, "lab-b", "Lab B")
-    incident_id = _create(
-        client, lab_a["id"], _alert_ids(client, lab_id=lab_a["id"])[:1]
-    ).json()["id"]
+    incident_id = _create(client, lab_a["id"], _alert_ids(client, lab_id=lab_a["id"])[:1]).json()[
+        "id"
+    ]
     foreign = _alert_ids(client, lab_id=lab_b["id"])[0]
-    response = client.post(
-        f"/api/v1/incidents/{incident_id}/alerts", json={"alert_id": foreign}
-    )
+    response = client.post(f"/api/v1/incidents/{incident_id}/alerts", json={"alert_id": foreign})
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "ALERT_NOT_FOUND"
 
 
-def test_attach_to_resolved_incident_rejected(
-    client: TestClient, db: Session
-) -> None:
+def test_attach_to_resolved_incident_rejected(client: TestClient, db: Session) -> None:
     lab = _setup_lab(client, db)
     alert_ids = _alert_ids(client)
     incident_id = _create(client, lab["id"], [alert_ids[0]]).json()["id"]

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRequireAuth } from "../../components/TopBar";
+import { SkeletonCards, SkeletonTable } from "../../components/Skeletons";
 import {
   ALERT_STATES,
   ApiError,
@@ -15,6 +16,7 @@ import {
 import {
   SEVERITY_LABEL,
   STATE_LABEL,
+  rowSpine,
   severityBadge,
   shortId,
   stateBadge,
@@ -159,14 +161,18 @@ export default function AlertsPage() {
   const filtered = labId !== "" || deviceId !== "" || ruleId !== "" || stateFilter !== "" || severityFilter !== "";
 
   return (
-    <>
-      <h1>Alerts</h1>
+    <div className="fade-in">
+      <h1>Policy Alerts</h1>
       <p className="page-sub">
-        Threshold breaches for the labs your account may see. Counts cover the
-        current filter scope; the list shows the newest first.
+        Hardware metric breaches and offline presence alerts detected across managed workstations.
       </p>
 
-      {state === "loading" && <p>Loading alerts…</p>}
+      {state === "loading" && (
+        <div className="fade-in">
+          <SkeletonCards count={3} />
+          <SkeletonTable columns={6} rows={8} />
+        </div>
+      )}
       {state === "error" && (
         <div className="box" role="alert">
           <p>Could not load alerts.</p>
@@ -279,7 +285,7 @@ export default function AlertsPage() {
           </div>
 
           {rows.length === 0 ? (
-            <div className="box">
+            <div className="panel">
               <p>{filtered ? "No alerts match these filters." : "No alerts exist."}</p>
               {filtered && (
                 <p className="muted">Clear a filter to see more alerts.</p>
@@ -300,7 +306,7 @@ export default function AlertsPage() {
                 </thead>
                 <tbody>
                   {rows.map((alert) => (
-                    <tr key={alert.id}>
+                    <tr key={alert.id} className={rowSpine(alert.state)}>
                       <td>
                         <span className={stateBadge(alert.state)}>
                           {STATE_LABEL[alert.state] ?? alert.state}
@@ -353,6 +359,6 @@ export default function AlertsPage() {
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }

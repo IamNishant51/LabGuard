@@ -118,9 +118,7 @@ def test_only_managers_change_membership(client: TestClient, db: Session) -> Non
     assert denied.status_code == 403
 
 
-def test_manager_endpoints_hide_lab_from_non_members(
-    client: TestClient, db: Session
-) -> None:
+def test_manager_endpoints_hide_lab_from_non_members(client: TestClient, db: Session) -> None:
     admin = make_user(db, email="admin@college.example", role=Role.ADMIN)
     outsider = make_user(db, email="outsider@college.example", role=Role.STAFF)
     target = make_user(db, email="target@college.example", role=Role.VIEWER)
@@ -134,9 +132,7 @@ def test_manager_endpoints_hide_lab_from_non_members(
     )
     assert add.status_code == 404
     assert add.json()["error"]["code"] == "LAB_NOT_FOUND"
-    remove = outsider_client.delete(
-        f"/api/v1/labs/{lab['id']}/members/{target.id}"
-    )
+    remove = outsider_client.delete(f"/api/v1/labs/{lab['id']}/members/{target.id}")
     assert remove.status_code == 404
 
 
@@ -167,6 +163,33 @@ def test_member_add_and_remove_roundtrip(client: TestClient, db: Session) -> Non
     assert target_client.get(f"/api/v1/labs/{lab['id']}").status_code == 404
 
 
+def test_list_members_returns_current_roles(client: TestClient, db: Session) -> None:
+    admin = make_user(db, email="admin@college.example", role=Role.ADMIN)
+    target = make_user(db, email="target@college.example", role=Role.VIEWER)
+    login(client, admin.email, "password-1234-abcdef")
+    lab = _lab(client, "Members Lab")
+    client.post(
+        f"/api/v1/labs/{lab['id']}/members",
+        json={"user_id": str(target.id), "role": Role.STAFF},
+    )
+    listed = client.get(f"/api/v1/labs/{lab['id']}/members")
+    assert listed.status_code == 200, listed.text
+    assert [(m["email"], m["role"]) for m in listed.json()] == [
+        ("target@college.example", Role.STAFF)
+    ]
+
+    # Members can read their own lab's roster; outsiders read 404, not 403.
+    member_client = _other_client(client, target.email, "password-1234-abcdef")
+    assert member_client.get(f"/api/v1/labs/{lab['id']}/members").status_code == 200
+    outsider = make_user(db, email="out@college.example", role=Role.VIEWER)
+    assert (
+        _other_client(client, outsider.email, "password-1234-abcdef")
+        .get(f"/api/v1/labs/{lab['id']}/members")
+        .status_code
+        == 404
+    )
+
+
 def test_pagination_bounds_enforced(client: TestClient, db: Session) -> None:
     admin = make_user(db, email="admin@college.example", role=Role.ADMIN)
     login(client, admin.email, "password-1234-abcdef")
@@ -186,3 +209,50 @@ def test_lab_membership_model_links(db: Session) -> None:
     db.add(LabMembership(user_id=user.id, lab_id=lab.id, role=Role.ADMIN))
     db.flush()
     assert lab.memberships[0].role == Role.ADMIN
+
+
+def test_membership_changes_are_audited(client: TestClient, db: Session) -> None:
+    from sqlalchemy import select
+
+    from labguard_api.models import AuditLog
+
+    admin = make_user(db, email="admin@college.example", role=Role.ADMIN)
+    target = make_user(db, email="target@college.example", role=Role.VIEWER)
+    login(client, admin.email, "password-1234-abcdef")
+    lab = _lab(client, "Audited Lab")
+    url = f"/api/v1/labs/{lab['id']}/members"
+
+    assert client.post(url, json={"user_id": str(target.id), "role": Role.STAFF}).status_code == 201
+    # Repeating the same role is a no-op and writes no second row.
+    assert client.post(url, json={"user_id": str(target.id), "role": Role.STAFF}).status_code == 201
+    assert (
+        client.post(url, json={"user_id": str(target.id), "role": Role.VIEWER}).status_code == 201
+    )
+    assert client.delete(f"{url}/{target.id}").status_code == 204
+
+    rows = list(
+        db.scalars(
+            select(AuditLog).where(AuditLog.action.like("lab_member.%")).order_by(AuditLog.id)
+        )
+    )
+    assert [row.action for row in rows] == [
+        "lab_member.added",
+        "lab_member.updated",
+        "lab_member.removed",
+    ]
+    assert rows[0].meta is not None and rows[0].meta["email"] == "target@college.example"
+    assert rows[0].meta["role"] == Role.STAFF
+    assert rows[2].meta["role"] == Role.VIEWER
+
+
+def test_lab_creation_is_audited(client: TestClient, db: Session) -> None:
+    from sqlalchemy import select
+
+    from labguard_api.models import AuditLog
+
+    admin = make_user(db, email="admin@college.example", role=Role.ADMIN)
+    login(client, admin.email, "password-1234-abcdef")
+    lab = _lab(client, "Audited Creation Lab")
+    row = db.scalars(select(AuditLog).where(AuditLog.action == "lab.created")).one()
+    assert row.entity_id == lab["id"]
+    assert row.meta is not None and row.meta["name"] == "Audited Creation Lab"

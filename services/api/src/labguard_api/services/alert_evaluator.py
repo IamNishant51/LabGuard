@@ -195,9 +195,7 @@ def _recent_values(
     return list(rows)
 
 
-def _device_rules(
-    db: Session, device: Device, metrics: tuple[str, ...]
-) -> list[AlertRule]:
+def _device_rules(db: Session, device: Device, metrics: tuple[str, ...]) -> list[AlertRule]:
     """Enabled rules watching this device: lab-wide or device-scoped."""
     return list(
         db.scalars(
@@ -261,9 +259,7 @@ def evaluate_device_telemetry(db: Session, device: Device, now: datetime) -> lis
     if not device.is_active:
         return []
     changed: list[Alert] = []
-    for rule in _device_rules(
-        db, device, (AlertMetric.CPU, AlertMetric.MEMORY, AlertMetric.DISK)
-    ):
+    for rule in _device_rules(db, device, (AlertMetric.CPU, AlertMetric.MEMORY, AlertMetric.DISK)):
         alert = evaluate_telemetry_rule(db, rule, device, now)
         if alert is not None:
             changed.append(alert)

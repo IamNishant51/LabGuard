@@ -37,12 +37,27 @@ export default function TopBar() {
     router.push("/login");
   }, [router]);
 
+  const userInitials = user?.display_name
+    ? user.display_name
+        .split(" ")
+        .map((p) => p[0])
+        .slice(0, 2)
+        .join("")
+        .toUpperCase()
+    : "LG";
+
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <Link href="/" className="brand">
-          LabGuard
-        </Link>
+        <div className="brand-wrap">
+          <Link href="/" className="brand">
+            <span className="crest-badge" aria-hidden="true">LG</span>
+            <span className="brand-meta">
+              <span className="brand-title">LabGuard</span>
+              <span className="brand-sub">Campus Workstations</span>
+            </span>
+          </Link>
+        </div>
         <nav aria-label="Primary">
           <Link href="/devices" aria-current={pathname?.startsWith("/devices") ? "page" : undefined}>
             Devices
@@ -50,28 +65,48 @@ export default function TopBar() {
           <Link href="/alerts" aria-current={pathname?.startsWith("/alerts") ? "page" : undefined}>
             Alerts
           </Link>
-          <Link href="/alert-rules" aria-current={pathname?.startsWith("/alert-rules") ? "page" : undefined}>
-            Alert rules
-          </Link>
           <Link href="/incidents" aria-current={pathname?.startsWith("/incidents") ? "page" : undefined}>
             Incidents
           </Link>
-          <Link href="/health" aria-current={pathname === "/health" ? "page" : undefined}>
+          <Link href="/reports" aria-current={pathname?.startsWith("/reports") ? "page" : undefined}>
+            Reports
+          </Link>
+          <Link href="/alert-rules" className="nav-extra" aria-current={pathname?.startsWith("/alert-rules") ? "page" : undefined}>
+            Alert rules
+          </Link>
+          {user?.role === "admin" && (
+            <Link href="/admin" className="nav-extra" aria-current={pathname?.startsWith("/admin") ? "page" : undefined}>
+              Admin
+            </Link>
+          )}
+          <Link href="/health" className="nav-extra" aria-current={pathname === "/health" ? "page" : undefined}>
             API health
           </Link>
+          <details className="more">
+            <summary>More</summary>
+            <div className="menu">
+              <Link href="/alert-rules">Alert rules</Link>
+              {user?.role === "admin" && <Link href="/admin">Admin</Link>}
+              <Link href="/health">API health</Link>
+            </div>
+          </details>
         </nav>
         <div className="topbar-user">
           {loaded && user !== null && (
-            <>
-              <span>
-                {user.display_name} ({user.role})
-              </span>
+            <div className="user-chip">
+              <span className="user-avatar" title={user.email}>{userInitials}</span>
+              <span>{user.display_name}</span>
+              <span className={`role-pill ${user.role}`}>{user.role}</span>
               <button type="button" className="link-button" onClick={onLogout}>
                 Log out
               </button>
-            </>
+            </div>
           )}
-          {loaded && user === null && pathname !== "/login" && <Link href="/login">Log in</Link>}
+          {loaded && user === null && pathname !== "/login" && (
+            <Link href="/login" className="btn-primary" style={{ padding: "4px 12px", minHeight: "32px", fontSize: "12.5px" }}>
+              Sign In
+            </Link>
+          )}
         </div>
       </div>
     </header>

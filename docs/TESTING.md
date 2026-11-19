@@ -232,5 +232,158 @@ Use synthetic names such as `DEMO-PC-001`. Clearly label seeded demo data. Never
   outage-recovery was not re-run for this page (identical shared error
   path already verified in M7.5).
 
+## M7.7 dashboard alert & incident summary QA closeout (2026-10-05, Windows localhost QA)
+
+- Scope: frontend-only change to `apps/web/app/page.tsx` (no backend,
+  migration, or dependency changes). The home `/` route is now an
+  operational overview: lab selector, Alert summary (Open/Acknowledged/
+  Resolved), Incident summary (Open/Acknowledged/Resolved), 5 newest
+  alerts and 5 newest incidents with links to `/alerts/[id]` and
+  `/incidents/[id]`, and quick actions (View all alerts/incidents,
+  Create incident gated by the existing `canMutate`, device console,
+  API health). Existing `api.ts` types/functions, `lifecycle.ts`
+  labels/badges, and `globals.css` classes reused; no new endpoint.
+- Data sources: existing `GET /api/v1/alerts` and
+  `GET /api/v1/incidents` only (verified query params `lab_id`,
+  `state`, `page`, `page_size`; newest-first server ordering).
+- Count strategy: exact server-provided `total` per state via
+  `page_size=1` (3 alert + 3 incident count requests); recents via a
+  single bounded `page_size=5` fetch each. 9 bounded requests total
+  (1 labs + 8 alert/incident), issued in parallel inside one 30 s
+  refresh cycle with abort guards and busy protection; no unbounded
+  fetch, no N+1, no rule/device name resolution (recent alerts show
+  short rule ids only — deliberate simplification).
+- QA environment: API on `http://localhost:8002` against a scratch
+  file-SQLite QA database (QA Lab A, `qa-pc-01`, QA Admin/Staff/Viewer,
+  3 alert rules, 3 alerts open/acknowledged/resolved 1/1/1, 3 incidents
+  open/acknowledged/resolved 1/1/1 — scratch only, since deleted);
+  frontend `next dev --port 3003` with
+  `NEXT_PUBLIC_API_BASE=http://localhost:8002`. Unrelated
+  `:8000`/`:8001`/`:3000` untouched (`:8000` confirmed still 200
+  after QA). No heartbeats were sent during QA.
+- Functional QA: PASS — staff dashboard shows 1/1/1 alert and incident
+  counts exactly matching direct API `total` values; recent alert ids
+  and incident titles/states/alert_counts match API order; alert link
+  opens the correct detail (Open Critical, QA rule 1, triggered 95);
+  lab filter re-scopes counts (QA Lab A keeps 1/1/1); View-all links
+  work; `/devices` telemetry console unaffected.
+- RBAC QA: PASS — viewer dashboard loads the same permitted 1/1/1 data
+  with NO "Create incident" link (staff/admin snapshots show it);
+  viewer direct `POST /api/v1/incidents` with a valid lab and alert id
+  returns 403 `FORBIDDEN` ("Only lab operators may perform this
+  action."). Follows the existing `canMutate` pattern; backend remains
+  authoritative; the M7.5 `/me` lab-membership limitation applies
+  unchanged.
+- API failure/recovery (verified this run): stopped only `:8002`,
+  reloaded `/`, observed the safe auth-gate error "Could not verify
+  sign-in. The API is not reachable. Start the backend and reload."
+  with no stack trace, SQL, paths, credentials, or tokens in UI or
+  console (only `ERR_CONNECTION_REFUSED` plus the pre-existing React
+  DevTools hint). Restarted `:8002` against the same QA database;
+  dashboard recovered 1/1/1 counts and recents with the same session
+  and no persistent error.
+- Empty-state QA (verified this run): created scratch-only "QA Lab
+  Empty" via admin API (deleted with the QA database afterwards);
+  selecting it shows exact texts "No alerts in this scope." and "No
+  incidents in this scope." with 0/0/0 counts, no errors, navigation
+  intact. Primary QA dataset was never destroyed.
+- Responsive QA: PASS — no page-level overflow at mobile width
+  (`scrollWidth` 487 <= viewport 502; tables scroll inside
+  `.table-wrap`) and none at 1440px (1427 <= 1442); TopBar mobile
+  behavior unchanged.
+- Keyboard/accessibility QA: PASS (sampled) — skip link first in tab
+  order, native select/links/buttons throughout, visible
+  `:focus-visible` outline, state/severity as text badges (never
+  color-only), `role="alert"` error boxes, semantic h1/h2; no traps
+  observed.
+- Security grep (this run, new page): no `localStorage` /
+  `sessionStorage`, `Authorization`/`Bearer`, `dangerouslySetInnerHTML`,
+  `eval`, `console.log` in `apps/web/app/page.tsx`; cookie session via
+  the shared `credentials: "include"` wrapper; server messages shown
+  verbatim (contract-safe strings).
+- Backend gates (final state): `pytest tests/` 143 passed (1
+  pre-existing third-party starlette `BlockingPortal` deprecation
+  warning); `ruff check .` clean; `mypy src` clean (19 files). No
+  backend files changed in M7.7.
+- Frontend gates (final state, Node v24.18.0): `npm run lint` no
+  warnings or errors; `npm run typecheck` clean; `npm run build`
+  success with `/` (4.13 kB, 98.9 kB first load). Node 22
+  compatibility remains unverified in this environment.
+- Cleanup: QA processes `:8002`/`:3003` stopped and confirmed down;
+  scratch database, seed script, QA logs, and cookies deleted.
+- Known limitations: recent alerts show short rule ids (no rule-name
+  lookup — avoids N+1); dashboard refresh is fixed 30 s like the other
+  M7 pages; Node 22 and physical Windows/Ubuntu pilots remain
+  environmental items as in M6/M7.5/M7.6.
+
+## M8 incidents, reports, and summary QA closeout (2026-10-13, Windows localhost QA)
+
+- Scope: `PATCH /api/v1/incidents/{id}` (M8.1), `GET /api/v1/reports/incidents.csv`
+  (M8.2), `GET /api/v1/dashboard/summary` (M8.3), plus frontend wiring: overview
+  uses one summary request (3 requests/cycle instead of 9) with a device-presence
+  row, incident edit panel on `/incidents/[id]`, new `/reports` export page with
+  filters and match count, TopBar Reports link. No migration, no new dependency.
+- Backend gates: `pytest tests/` 157 passed (1 pre-existing third-party starlette
+  `BlockingPortal` deprecation warning); `ruff check .` clean; `mypy src` clean
+  (21 files). New: `test_incident_update.py` (7), `test_reports_csv.py` (4),
+  `test_dashboard_summary.py` (3) — update/no-op/no-audit/422/RBAC/masking,
+  CSV escaping incl. tab/space/NBSP-padded and `|`/`%` leaders plus per-line
+  guards, description clear-to-NULL via field presence, presence buckets, state
+  counts, scoping, no-audit reads.
+- Frontend gates (Node v24.18.0): `npm run lint` clean; `npm run typecheck`
+  clean; `npm run build` success with `/reports` and all prior routes. Node 22
+  compatibility remains unverified in this environment.
+- Live browser QA (subagent, scratch SQLite API + `next dev`, seeded lab/device/
+  rules/alerts/incidents, own ports, repo untouched, cleaned up after): overview
+  counts equal API totals, lab filter re-scopes, incident edit persists across
+  reload with blank-title validation and cancel, `/reports` match counts and CSV
+  download (header + filtered rows) correct, API-down safe error with recovery,
+  responsive/keyboard PASS except one defect below (fixed, re-verified after).
+- Defect found and fixed: 390px page-level horizontal overflow (102px) from the
+  TopBar (`height: 60px` flex with six links, no wrap). Fix in
+  `apps/web/app/globals.css`: `min-height` instead of fixed height, nav scrolls
+  horizontally (`overflow-x: auto`, links `nowrap`), user block `flex-shrink: 0`.
+- Security review (subagent, static): ship-blocker CSV guard bypass fixed
+  (whitespace/control/NBSP/ZWNBSP-insensitive per-line guard, `|`/`%` added);
+  export streams per-row under the 5000 cap (no in-memory full assembly);
+  PATCH field-presence null semantics fixed; auth/IDOR/mass-assignment/secrets/
+  XSS/SQL-injection checked with no further findings. Accepted risks: pilot HTTP
+  keeps `Secure=False` until M9 TLS (Finding 3); export has no rate limit yet —
+  heartbeat/export throttling is M9 work (Finding 2 remainder).
+- Known limitations: recent alerts show short rule ids (no rule-name lookup);
+  dashboard refresh fixed 30 s; no rule deletion (no backend endpoint); Node 22
+  and physical Windows/Ubuntu pilots remain environmental items as in M6/M7.
+
+## UI redesign ("duty logbook") QA closeout (2026-10-13, Windows localhost QA)
+
+- Scope: full hand-rolled-CSS redesign, no new dependencies. `globals.css`
+  token/layout rewrite (ink bar, tinted stamp badges with text glyphs, summary
+  cue stripes, ledger tables with 3px status spine, `.panel` forms/results,
+  1200px max width, mono IDs, blue focus, reduced-motion guard); two-tier top
+  bar (4 primary links + zero-JS `<details>` More menu under 700px,
+  underline-active links); `rowSpine()` table cues; mono `.crumb`
+  breadcrumbs; login card; health panel with Reachable stamp + Retry;
+  reports primary download button. No logic changes; `docs/UI_UX.md` updated.
+- Live browser QA (subagent, scratch SQLite API + `next dev`, seeded
+  lab/devices/rules/alerts/incident, own ports, cleaned up after): 390px and
+  1440px zero page-level overflow with internal table/nav scrolling, More menu
+  open/navigate, full keyboard tab order with visible focus and no traps,
+  presence/summary/edit/reports/health/API-down flows all PASS, no secrets or
+  stack traces in any state.
+- Defects found by QA and fixed: (1) spine invisible — `border-left-style`
+  was never set, only width/color; (2) home recent tables had no spine
+  classes; (3) devices summary lacked cue stripes. All three re-probed PASS
+  with computed-style evidence (3px solid cue colors per state, mono
+  breadcrumbs on all four detail/new routes, cue stripes differing from
+  neutral). Mapping refined after the probe: open alerts/incidents read bad
+  (unhandled), acknowledged/stale warn, resolved/online ok.
+- Frontend gates (Node v24.18.0): `npm run lint` clean; `npm run typecheck`
+  clean; `npm run build` success (13 routes). Node 22 compatibility remains
+  unverified in this environment.
+- Known limitations: badge `::before` glyphs may be voiced by screen readers
+  (labels stay intact); dark-mode values reasoned from tokens, probed in
+  light mode only; no frontend test framework (browser subagent is the UI
+  test layer).
+
 ## Cross-platform test matrix (added)
 Run integration checks on actual Windows 10/11 x64 and supported Ubuntu LTS x64 targets. Record exact edition/release/build and outcome. Test Windows drive-letter volumes and Linux mount points/pseudo-filesystems. If dual boot uses one registered device record, reboot between OSes and verify that each heartbeat reports the currently running OS. Test Ethernet/LAN reachability from a lab PC, firewall rules, service startup after reboot, token revocation, and recovery after network/server outages. Mocks alone do not prove OS compatibility.

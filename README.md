@@ -1,6 +1,8 @@
 # LabGuard
 Permission-based computer-lab monitoring and incident management.
 
+> **User & Operations Guide**: See [USAGE_GUIDE.md](file:///C:/Users/nisha/Desktop/LabGuard-OpenCode-Starter/USAGE_GUIDE.md) for complete step-by-step instructions on running, testing, and verifying all platform features.
+
 ## Components
 - `apps/web`: Next.js + TypeScript dashboard.
 - `services/api`: FastAPI REST API.
@@ -127,6 +129,28 @@ Verification commands (run from the package directory):
 - Frontend (from `apps/web`): `npm run lint`; `npm run typecheck`; `npm run build`. The repo pins Node 22.x (`engines: node 22.x`); record the actual Node version when reporting results.
 - Agent (from `agent/`): `.venv/Scripts/pytest -q`.
 
+## Alerts, incidents, and rule administration (M7)
+
+Backend: threshold alert rules (CPU/memory/disk/presence, lab-wide or device-scoped), heartbeat-driven evaluation with active-alert dedup, acknowledge/resolve lifecycle, presence sweep, and incident grouping (create from same-lab alerts, attach, acknowledge, resolve with notes). Frontend: `/alerts`, `/alerts/[id]`, `/incidents`, `/incidents/new`, `/incidents/[id]`, `/alert-rules`, plus the home `/` operational overview (presence, alert/incident summaries, recents, 30 s refresh). See `docs/API_CONTRACT.md`, ADR-011/ADR-012 in `docs/DECISIONS.md`, and the M7.5–M7.7 closeouts in `docs/TESTING.md`.
+
+## Incident editing, CSV reports, and summary counts (M8)
+
+- `PATCH /api/v1/incidents/{id}` (lab operators): edit title/description/severity; empty patch is a no-op with no audit row; explicitly clearing the description stores NULL; edits allowed in any state and audited (`tests/test_incident_update.py`).
+- `GET /api/v1/reports/incidents.csv` (any member incl. viewers): filtered export (lab/state/severity/device), newest-first, 5000-row cap, per-row streaming, formula-guard escaping, no audit writes (`tests/test_reports_csv.py`). Download from the `/reports` page, which shows the live match count.
+- `GET /api/v1/dashboard/summary` (any member): exact presence buckets plus alert/incident state counts, optional lab scope, one request per overview cycle (`tests/test_dashboard_summary.py`).
+- Run the M8 tests from `services/api`: `.venv/Scripts/python -m pytest -q tests/test_incident_update.py tests/test_reports_csv.py tests/test_dashboard_summary.py` (use `.venv/bin/python` on Ubuntu).
+
+## Administration UI and M9 hardening
+
+Close the operational loop in the dashboard:
+
+- `/admin` (global admins): create/list/update staff accounts (role, display name, deactivate/reactivate, password reset that also revokes their sessions), create/rename labs, assign lab members, and read the audit log with action/entity filters.
+- `/devices`: lab managers can register an approved PC; `/devices/[id]` issues the one-time enrollment token (copy it into the agent config), revokes all agent credentials, and deactivates/reactivates the device.
+- API behind those screens: `POST/GET/PATCH /api/v1/users`, `GET /api/v1/audit-logs`, `GET /api/v1/labs/{lab_id}/members` (see `docs/API_CONTRACT.md`, ADR-014 in `docs/DECISIONS.md`).
+- `LABGUARD_COOKIE_SECURE=1` adds the `Secure` session-cookie flag. Leave it unset only for the plain-HTTP LAN pilot; set it in any HTTPS deployment.
+
+Tests: `.venv/Scripts/python -m pytest -q tests/test_users.py tests/test_audit_logs.py tests/test_labs.py` (use `.venv/bin/python` on Ubuntu).
+
 ## CORS configuration (M6)
 
 - `CORS_ORIGINS` (API, comma-separated): browser origins allowed to make
@@ -141,9 +165,10 @@ Verification commands (run from the package directory):
   `services/api/tests/test_cors.py` for regression coverage.
 
 Current limitations:
-- Inventory summary cap: presence counts cover at most the first 2000 loaded devices; the UI says so when the cap binds. A server-side counts endpoint is the future fix.
-- Client-side status filtering over the loaded inventory (other filters stay server-side).
+- Server-side summary counts are exact (no 2000-device cap); the devices table still pages 25 rows and filters status over the loaded inventory.
 - Capped metric-history pagination: at most 5 × 500 samples per range on the detail page, with a visible truncation note.
-- No frontend test framework is installed; UI states are verified by lint, type-check, build, and live smoke only. No interactive browser testing (click-through, keyboard-only flow, small-screen layout) has been performed.
+- No frontend test framework is installed; UI states are verified by lint, type-check, build, and live browser verification.
 - Windows/Ubuntu agent pilot testing on real lab PCs remains outstanding.
-- Alerts and incidents are not implemented; the dashboard is read-only.
+- TLS termination, `Secure` cookie enablement (`LABGUARD_COOKIE_SECURE=1`), backups/restore rehearsal, and an approved retention job are deployment work, not code.
+- Throttles (login, heartbeat, CSV export) are per-process in-memory: the deployment assumes a single API worker.
+- Heartbeat ingest and the audit viewer have no retention/archival job; the 30-day metric retention policy is still awaiting college approval.

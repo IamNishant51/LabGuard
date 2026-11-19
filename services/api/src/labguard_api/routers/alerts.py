@@ -39,9 +39,7 @@ MAX_PAGE_SIZE = 100
 
 def _scoped_alerts(user: User) -> Select[tuple[Alert]]:
     """Alerts in active labs the caller may see."""
-    base = (
-        select(Alert).join(Lab, Lab.id == Alert.lab_id).where(Lab.is_active.is_(True))
-    )
+    base = select(Alert).join(Lab, Lab.id == Alert.lab_id).where(Lab.is_active.is_(True))
     if user.role != Role.ADMIN:
         base = base.join(LabMembership, LabMembership.lab_id == Lab.id).where(
             LabMembership.user_id == user.id
@@ -130,16 +128,12 @@ def list_alerts(
 
 
 @router.get("/{alert_id}", response_model=AlertOut)
-def get_alert(
-    alert_id: uuid.UUID, user: CurrentUser, db: Session = Depends(get_db)
-) -> Alert:
+def get_alert(alert_id: uuid.UUID, user: CurrentUser, db: Session = Depends(get_db)) -> Alert:
     return get_visible_alert(db, user, alert_id)
 
 
 @router.post("/{alert_id}/acknowledge", response_model=AlertOut)
-def acknowledge(
-    alert_id: uuid.UUID, user: CurrentUser, db: Session = Depends(get_db)
-) -> Alert:
+def acknowledge(alert_id: uuid.UUID, user: CurrentUser, db: Session = Depends(get_db)) -> Alert:
     alert = get_visible_alert(db, user, alert_id)
     require_lab_operator(db, user, alert.lab_id)
     acknowledge_alert(db, alert, user.id, datetime.now(timezone.utc))
@@ -160,9 +154,7 @@ def acknowledge(
 
 
 @router.post("/{alert_id}/resolve", response_model=AlertOut)
-def resolve(
-    alert_id: uuid.UUID, user: CurrentUser, db: Session = Depends(get_db)
-) -> Alert:
+def resolve(alert_id: uuid.UUID, user: CurrentUser, db: Session = Depends(get_db)) -> Alert:
     """Manual resolve: stamps the operator, unlike automatic recovery.
 
     Automatic telemetry/presence recovery sets ``resolved_by`` NULL; this

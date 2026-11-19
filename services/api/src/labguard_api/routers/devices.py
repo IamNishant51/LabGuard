@@ -127,7 +127,11 @@ def list_devices(
     pages = max(math.ceil(total / page_size), 1)
     page = min(page, pages)
     devices = list(
-        db.scalars(base.order_by(Device.hostname, Device.id).offset((page - 1) * page_size).limit(page_size))
+        db.scalars(
+            base.order_by(Device.hostname, Device.id)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
     )
     return Page(
         items=[DeviceOut.model_validate(d).model_dump(mode="json") for d in devices],
@@ -138,9 +142,7 @@ def list_devices(
 
 
 @router.get("/{device_id}", response_model=DeviceOut)
-def get_device(
-    device_id: uuid.UUID, user: CurrentUser, db: Session = Depends(get_db)
-) -> Device:
+def get_device(device_id: uuid.UUID, user: CurrentUser, db: Session = Depends(get_db)) -> Device:
     return get_visible_device(db, user, device_id)
 
 
@@ -204,9 +206,7 @@ def issue_enrollment_token(
     device = get_visible_device(db, user, device_id)
     require_lab_manager(db, user, device.lab_id)
     raw = new_device_token()
-    credential = AgentCredential(
-        device_id=device.id, token_hash=hash_device_token(raw)
-    )
+    credential = AgentCredential(device_id=device.id, token_hash=hash_device_token(raw))
     db.add(credential)
     try:
         db.flush()
@@ -254,7 +254,8 @@ def revoke_agent(
     device = get_visible_device(db, user, device_id)
     require_lab_manager(db, user, device.lab_id)
     now = datetime.now(timezone.utc)
-    active = list(        db.scalars(
+    active = list(
+        db.scalars(
             select(AgentCredential).where(
                 AgentCredential.device_id == device.id,
                 AgentCredential.revoked_at.is_(None),
