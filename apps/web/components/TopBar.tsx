@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api, type UserOut } from "../lib/api";
+import { LogOutIcon, MonitorIcon } from "./Icons";
 
 export default function TopBar() {
   const pathname = usePathname();
@@ -51,7 +52,9 @@ export default function TopBar() {
       <div className="topbar-inner">
         <div className="brand-wrap">
           <Link href="/" className="brand">
-            <span className="crest-badge" aria-hidden="true">LG</span>
+            <span className="crest-badge" aria-hidden="true">
+              <MonitorIcon size={16} />
+            </span>
             <span className="brand-meta">
               <span className="brand-title">LabGuard</span>
               <span className="brand-sub">Campus Workstations</span>
@@ -97,8 +100,9 @@ export default function TopBar() {
               <span className="user-avatar" title={user.email}>{userInitials}</span>
               <span>{user.display_name}</span>
               <span className={`role-pill ${user.role}`}>{user.role}</span>
-              <button type="button" className="link-button" onClick={onLogout}>
-                Log out
+              <button type="button" className="link-button" onClick={onLogout} title="Sign out of console">
+                <LogOutIcon size={13} />
+                <span>Log out</span>
               </button>
             </div>
           )}

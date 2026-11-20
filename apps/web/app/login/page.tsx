@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { ApiError, api } from "../../lib/api";
+import { MonitorIcon } from "../../components/Icons";
 
 function LoginForm() {
   const router = useRouter();
@@ -60,8 +61,8 @@ function LoginForm() {
   return (
     <div className="login-wrap fade-in">
       <div style={{ textAlign: "center", marginBottom: "20px" }}>
-        <span className="crest-badge" style={{ width: "36px", height: "36px", fontSize: "15px", marginBottom: "8px" }} aria-hidden="true">
-          LG
+        <span className="crest-badge" style={{ width: "40px", height: "40px", marginBottom: "10px", borderRadius: "8px" }} aria-hidden="true">
+          <MonitorIcon size={20} />
         </span>
         <h1 style={{ justifyContent: "center" }}>Lab Operations Sign-In</h1>
         <p className="page-sub" style={{ margin: "0 auto" }}>

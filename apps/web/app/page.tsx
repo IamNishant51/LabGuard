@@ -5,6 +5,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRequireAuth } from "../components/TopBar";
 import { SkeletonCards, SkeletonTable } from "../components/Skeletons";
 import {
+  ActivityIcon,
+  AlertTriangleIcon,
+  ArrowUpRightIcon,
+  BuildingIcon,
+  CheckCircleIcon,
+  RefreshCwIcon,
+  ServerIcon,
+  ShieldAlertIcon,
+  XCircleIcon,
+} from "../components/Icons";
+import {
   ALERT_STATES,
   ApiError,
   api,
@@ -176,16 +187,37 @@ export default function Home() {
     void load(ctrl.signal, ++requestId.current);
   };
 
+  const totalDevices = presence?.total ?? 0;
+  const onlineDevices = presence?.online ?? 0;
+  const staleDevices = presence?.stale ?? 0;
+  const offlineDevices = presence?.offline ?? 0;
+  const neverSeenDevices = presence?.never_seen ?? 0;
+
+  const onlinePct = totalDevices > 0 ? Math.round((onlineDevices / totalDevices) * 100) : 0;
+  const stalePct = totalDevices > 0 ? Math.round((staleDevices / totalDevices) * 100) : 0;
+  const offlinePct = totalDevices > 0 ? Math.round((offlineDevices / totalDevices) * 100) : 0;
+  const neverSeenPct = totalDevices > 0 ? Math.max(0, 100 - onlinePct - stalePct - offlinePct) : 0;
+
   return (
     <div className="fade-in">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", marginBottom: "4px" }}>
+      {/* Top Header & Actions */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-start",
+          flexWrap: "wrap",
+          gap: "16px",
+          marginBottom: "16px",
+        }}
+      >
         <div>
           <h1>Campus Fleet Overview</h1>
           <p className="page-sub">
-            Central operations console for collegiate computer labs. Real-time telemetry, hardware health, and policy alerts.
+            Real-time telemetry, hardware health, and policy alerts for collegiate computer labs.
           </p>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "4px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
           <span className="badge badge-online">
             <span className="pulse-dot" /> Live Telemetry
           </span>
@@ -196,18 +228,21 @@ export default function Home() {
             disabled={refreshing}
             title="Sync fleet metrics immediately"
           >
-            <span className={refreshing ? "spin" : ""} style={{ display: "inline-block" }}>↻</span> {refreshing ? "Syncing…" : "Sync Now"}
+            <RefreshCwIcon size={14} className={refreshing ? "spin" : ""} />
+            <span>{refreshing ? "Syncing…" : "Sync Now"}</span>
           </button>
         </div>
       </div>
 
-      <div className="filters">
-        <div className="field">
-          <span>
-            <label htmlFor="lab">Filter by Lab / Classroom</label>
-          </span>
+      {/* Lab Filter Bar */}
+      <div className="filters" style={{ margin: "0 0 20px" }}>
+        <div className="field" style={{ minWidth: "240px" }}>
+          <label htmlFor="lab" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+            <BuildingIcon size={14} />
+            <span>Filter by Lab / Classroom</span>
+          </label>
           <select id="lab" value={labId} onChange={(e) => setLabId(e.target.value)}>
-            <option value="">All campus labs</option>
+            <option value="">All campus labs ({labs.length} registered)</option>
             {labs.map((lab) => (
               <option key={lab.id} value={lab.id}>
                 {lab.name}
@@ -217,186 +252,339 @@ export default function Home() {
         </div>
       </div>
 
-      <h2>Device Presence Status</h2>
-      {presence === null && alertState.kind === "loading" && <SkeletonCards count={5} />}
-      {presence !== null && (
-        <div className="summary-row" aria-label="Device presence summary">
-          {(
-            [
-              ["total", "Total Fleet", ""],
-              ["online", "Online & Active", "cue-ok"],
-              ["stale", "Delayed / Stale", "cue-warn"],
-              ["offline", "Offline Workstations", "cue-bad"],
-              ["never_seen", "Unenrolled / Never Seen", ""],
-            ] as const
-          ).map(([key, label, cue]) => (
-            <div className={`summary-cell ${cue}`} key={key}>
-              <div className="count num">{presence[key]}</div>
-              <div className="label">{label}</div>
+      {/* Primary Bento Grid: Fleet Operational Health & Incident Command */}
+      <div className="bento-grid">
+        {/* Bento Hero Tile: Fleet Health & Active Status (Span 8) */}
+        <div className="bento-card bento-col-8">
+          <div className="bento-card-header">
+            <div>
+              <h2 className="bento-card-title">
+                <ActivityIcon size={16} />
+                <span>Fleet Operational Health</span>
+              </h2>
+              <p className="bento-card-subtitle">
+                Aggregate presence and telemetry heartbeat from monitored lab workstations
+              </p>
             </div>
-          ))}
-        </div>
-      )}
-
-      <h2>Alert Summary & Recent Breaches</h2>
-      {alertState.kind === "loading" && (
-        <>
-          <SkeletonCards count={3} />
-          <SkeletonTable columns={5} rows={4} />
-        </>
-      )}
-      {alertState.kind === "error" && (
-        <div className="box" role="alert">
-          <p>Could not load alert summary.</p>
-          <p className="muted">{alertState.message}</p>
-          <button type="button" className="ghost" onClick={retry}>
-            Retry
-          </button>
-        </div>
-      )}
-      {alertState.kind === "ok" && (
-        <>
-          <div className="summary-row" aria-label="Alert state summary">
-            {ALERT_STATES.map((s) => (
-              <div className="summary-cell" key={s}>
-                <div className="count num">{alertCounts[s]}</div>
-                <div className="label">{STATE_LABEL[s]}</div>
-              </div>
-            ))}
+            <span className="badge badge-online">
+              {onlinePct}% Reporting
+            </span>
           </div>
-          {recentAlerts.length === 0 ? (
-            <div className="panel">
-              <p>No alerts in this scope.</p>
-            </div>
-          ) : (
-            <div className="table-wrap">
-              <table className="grid">
-                <thead>
-                  <tr>
-                    <th scope="col">State</th>
-                    <th scope="col">Severity</th>
-                    <th scope="col">Rule</th>
-                    <th scope="col">Triggered</th>
-                    <th scope="col">Opened</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentAlerts.map((alert) => (
-                    <tr key={alert.id} className={rowSpine(alert.state)}>
-                      <td>
-                        <span className={stateBadge(alert.state)}>
-                          {STATE_LABEL[alert.state] ?? alert.state}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={severityBadge(alert.severity)}>
-                          {SEVERITY_LABEL[alert.severity] ?? alert.severity}
-                        </span>
-                      </td>
-                      <td className="mono">{shortId(alert.rule_id)}</td>
-                      <td className="num">
-                        {alert.triggered_value === null ? "—" : alert.triggered_value}
-                      </td>
-                      <td>
-                        <Link href={`/alerts/${alert.id}`}>{formatTime(alert.opened_at)}</Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <p style={{ marginTop: "12px" }}>
-            <Link href="/alerts">View all alerts →</Link>
-          </p>
-        </>
-      )}
 
-      <h2>Active Incidents Log</h2>
-      {incidentState.kind === "loading" && (
-        <>
-          <SkeletonCards count={3} />
-          <SkeletonTable columns={5} rows={4} />
-        </>
-      )}
-      {incidentState.kind === "error" && (
-        <div className="box" role="alert">
-          <p>Could not load incident summary.</p>
-          <p className="muted">{incidentState.message}</p>
-          <button type="button" className="ghost" onClick={retry}>
-            Retry
-          </button>
-        </div>
-      )}
-      {incidentState.kind === "ok" && (
-        <>
-          <div className="summary-row" aria-label="Incident state summary">
-            {ALERT_STATES.map((s) => (
-              <div className="summary-cell" key={s}>
-                <div className="count num">{incidentCounts[s]}</div>
-                <div className="label">{STATE_LABEL[s]}</div>
-              </div>
-            ))}
+          <div style={{ margin: "8px 0 16px" }}>
+            <div className="bento-stat-big">
+              {onlineDevices} <span style={{ fontSize: "18px", color: "var(--muted)", fontWeight: 500 }}>/ {totalDevices} Online</span>
+            </div>
+
+            {/* Proportional Multi-Segment Capacity Track */}
+            <div className="multi-segment-track" title={`Online: ${onlineDevices}, Stale: ${staleDevices}, Offline: ${offlineDevices}, Never Seen: ${neverSeenDevices}`}>
+              <div className="multi-segment-segment online" style={{ width: `${onlinePct}%` }} />
+              <div className="multi-segment-segment stale" style={{ width: `${stalePct}%` }} />
+              <div className="multi-segment-segment offline" style={{ width: `${offlinePct}%` }} />
+              <div className="multi-segment-segment never_seen" style={{ width: `${neverSeenPct}%` }} />
+            </div>
+
+            {/* Breakdown Badges */}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "12px", fontSize: "12px" }}>
+              <span className="badge badge-online">
+                ● {onlineDevices} Active ({onlinePct}%)
+              </span>
+              <span className="badge badge-stale">
+                ▲ {staleDevices} Delayed
+              </span>
+              <span className="badge badge-offline">
+                ■ {offlineDevices} Offline
+              </span>
+              <span className="badge badge-never_seen">
+                ○ {neverSeenDevices} Unenrolled
+              </span>
+            </div>
           </div>
-          {recentIncidents.length === 0 ? (
-            <div className="panel">
-              <p>No incidents in this scope.</p>
+
+          <div style={{ marginTop: "auto", paddingTop: "14px", borderTop: "1px solid var(--border-subtle)" }}>
+            <Link href="/devices" className="btn-primary" style={{ fontSize: "13px", padding: "6px 14px" }}>
+              <span>Open Fleet Console</span>
+              <ArrowUpRightIcon size={14} />
+            </Link>
+          </div>
+        </div>
+
+        {/* Bento Tile 2: Incident & Breach Command (Span 4) */}
+        <div className="bento-card bento-col-4">
+          <div className="bento-card-header">
+            <div>
+              <h2 className="bento-card-title">
+                <ShieldAlertIcon size={16} />
+                <span>Incident Command</span>
+              </h2>
+              <p className="bento-card-subtitle">
+                Active security breaches and hardware tickets
+              </p>
             </div>
-          ) : (
-            <div className="table-wrap">
-              <table className="grid">
-                <thead>
-                  <tr>
-                    <th scope="col">Title</th>
-                    <th scope="col">State</th>
-                    <th scope="col">Severity</th>
-                    <th scope="col">Alerts</th>
-                    <th scope="col">Created</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentIncidents.map((incident) => (
-                    <tr key={incident.id} className={rowSpine(incident.state)}>
-                      <td>
-                        <Link href={`/incidents/${incident.id}`}>{incident.title}</Link>
-                      </td>
-                      <td>
-                        <span className={stateBadge(incident.state)}>
-                          {STATE_LABEL[incident.state] ?? incident.state}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={severityBadge(incident.severity)}>
-                          {SEVERITY_LABEL[incident.severity] ?? incident.severity}
-                        </span>
-                      </td>
-                      <td className="num">{incident.alert_count}</td>
-                      <td>{formatTime(incident.created_at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <span className={`badge ${incidentCounts.open > 0 ? "badge-severity-critical" : "badge-online"}`}>
+              {incidentCounts.open} Active
+            </span>
+          </div>
+
+          <div style={{ margin: "8px 0 16px" }}>
+            <div className="bento-stat-big">
+              {incidentCounts.open}
+              <span style={{ fontSize: "15px", color: "var(--muted)", fontWeight: 500, marginLeft: "8px" }}>
+                open tickets
+              </span>
             </div>
-          )}
-          <p style={{ marginTop: "12px" }}>
-            <Link href="/incidents">View all incidents →</Link>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px", margin: "14px 0" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px" }}>
+                <span className="muted">Pending Triage Alerts</span>
+                <span className="num" style={{ fontWeight: 600 }}>{alertCounts.open}</span>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px" }}>
+                <span className="muted">Acknowledged Incidents</span>
+                <span className="num" style={{ fontWeight: 600 }}>{incidentCounts.acknowledged}</span>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px" }}>
+                <span className="muted">Resolved Incidents</span>
+                <span className="num" style={{ fontWeight: 600 }}>{incidentCounts.resolved}</span>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ marginTop: "auto", paddingTop: "14px", borderTop: "1px solid var(--border-subtle)", display: "flex", gap: "8px" }}>
+            <Link href="/incidents" className="ghost" style={{ fontSize: "13px", padding: "6px 14px", flex: 1 }}>
+              <span>View Incidents</span>
+              <ArrowUpRightIcon size={14} />
+            </Link>
             {canMutate(auth.user) && (
-              <>
-                {" · "}
-                <Link href="/incidents/new">Create incident</Link>
-              </>
+              <Link href="/incidents/new" className="btn-primary" style={{ fontSize: "13px", padding: "6px 14px" }}>
+                <span>+ New</span>
+              </Link>
             )}
-          </p>
-        </>
-      )}
+          </div>
+        </div>
+      </div>
 
-      <div style={{ marginTop: "24px", paddingTop: "16px", borderTop: "1px solid var(--border)" }}>
-        <p className="muted" style={{ fontSize: "13px" }}>
-          <Link href="/devices">Open the device console</Link>
+      {/* Secondary Bento Grid: 4 Metric KPI Cards */}
+      <div className="bento-grid">
+        <div className="bento-card bento-col-3">
+          <div className="bento-card-header">
+            <span className="muted" style={{ fontSize: "12px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+              Total Fleet
+            </span>
+            <div className="bento-icon-badge">
+              <ServerIcon size={16} />
+            </div>
+          </div>
+          <div className="bento-stat-big num">{totalDevices}</div>
+          <p className="bento-card-subtitle">All provisioned workstations</p>
+        </div>
+
+        <div className="bento-card bento-col-3">
+          <div className="bento-card-header">
+            <span className="muted" style={{ fontSize: "12px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+              Online Active
+            </span>
+            <div className="bento-icon-badge" style={{ color: "var(--ok)", background: "var(--ok-bg)", borderColor: "var(--ok-border)" }}>
+              <CheckCircleIcon size={16} />
+            </div>
+          </div>
+          <div className="bento-stat-big num" style={{ color: "var(--ok-fg)" }}>{onlineDevices}</div>
+          <p className="bento-card-subtitle">Heartbeat within ≤ 120s</p>
+        </div>
+
+        <div className="bento-card bento-col-3">
+          <div className="bento-card-header">
+            <span className="muted" style={{ fontSize: "12px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+              Delayed / Stale
+            </span>
+            <div className="bento-icon-badge" style={{ color: "var(--warn)", background: "var(--warn-bg)", borderColor: "var(--warn-border)" }}>
+              <AlertTriangleIcon size={16} />
+            </div>
+          </div>
+          <div className="bento-stat-big num" style={{ color: "var(--warn-fg)" }}>{staleDevices}</div>
+          <p className="bento-card-subtitle">No report for 120s – 600s</p>
+        </div>
+
+        <div className="bento-card bento-col-3">
+          <div className="bento-card-header">
+            <span className="muted" style={{ fontSize: "12px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+              Offline Critical
+            </span>
+            <div className="bento-icon-badge" style={{ color: "var(--bad)", background: "var(--bad-bg)", borderColor: "var(--bad-border)" }}>
+              <XCircleIcon size={16} />
+            </div>
+          </div>
+          <div className="bento-stat-big num" style={{ color: "var(--bad-fg)" }}>{offlineDevices}</div>
+          <p className="bento-card-subtitle">No report for &gt; 600s</p>
+        </div>
+      </div>
+
+      {/* Tertiary Bento Grid: Recent Telemetry Alerts & Incidents Table */}
+      <div className="bento-grid">
+        {/* Recent Alerts (Span 7) */}
+        <div className="bento-card bento-col-7">
+          <div className="bento-card-header">
+            <div>
+              <h2 className="bento-card-title">
+                <AlertTriangleIcon size={16} />
+                <span>Recent Telemetry Alerts</span>
+              </h2>
+              <p className="bento-card-subtitle">
+                Latest hardware threshold breaches and policy alerts
+              </p>
+            </div>
+            <Link href="/alerts" className="ghost" style={{ fontSize: "12px", padding: "4px 10px" }}>
+              View all ({alertCounts.open}) →
+            </Link>
+          </div>
+
+          {alertState.kind === "loading" && <SkeletonTable columns={4} rows={4} />}
+
+          {alertState.kind === "error" && (
+            <div className="box" role="alert">
+              <p>Could not load alert summary.</p>
+              <p className="muted">{alertState.message}</p>
+              <button type="button" className="ghost" onClick={retry}>Retry</button>
+            </div>
+          )}
+
+          {alertState.kind === "ok" && (
+            <>
+              {recentAlerts.length === 0 ? (
+                <div style={{ padding: "32px 16px", textAlign: "center", color: "var(--muted)", background: "var(--inset)", borderRadius: "var(--radius)" }}>
+                  <CheckCircleIcon size={24} style={{ color: "var(--ok)", margin: "0 auto 8px", display: "block" }} />
+                  <p style={{ margin: 0, fontWeight: 500 }}>No active alerts in this scope.</p>
+                  <p style={{ margin: "4px 0 0", fontSize: "12px" }}>All workstation metrics within normal operating bounds.</p>
+                </div>
+              ) : (
+                <div className="table-wrap" style={{ margin: 0 }}>
+                  <table className="grid">
+                    <thead>
+                      <tr>
+                        <th scope="col">State</th>
+                        <th scope="col">Severity</th>
+                        <th scope="col">Rule</th>
+                        <th scope="col">Value</th>
+                        <th scope="col">Triggered</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {recentAlerts.map((alert) => (
+                        <tr key={alert.id} className={rowSpine(alert.state)}>
+                          <td>
+                            <span className={stateBadge(alert.state)}>
+                              {STATE_LABEL[alert.state] ?? alert.state}
+                            </span>
+                          </td>
+                          <td>
+                            <span className={severityBadge(alert.severity)}>
+                              {SEVERITY_LABEL[alert.severity] ?? alert.severity}
+                            </span>
+                          </td>
+                          <td className="mono">{shortId(alert.rule_id)}</td>
+                          <td className="num">
+                            {alert.triggered_value === null ? "—" : alert.triggered_value}
+                          </td>
+                          <td>
+                            <Link href={`/alerts/${alert.id}`}>{formatTime(alert.opened_at)}</Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Active Incidents (Span 5) */}
+        <div className="bento-card bento-col-5">
+          <div className="bento-card-header">
+            <div>
+              <h2 className="bento-card-title">
+                <ShieldAlertIcon size={16} />
+                <span>Active Incidents Log</span>
+              </h2>
+              <p className="bento-card-subtitle">
+                Security actions, outages, and assigned staff reviews
+              </p>
+            </div>
+            <Link href="/incidents" className="ghost" style={{ fontSize: "12px", padding: "4px 10px" }}>
+              View all →
+            </Link>
+          </div>
+
+          {incidentState.kind === "loading" && <SkeletonTable columns={3} rows={4} />}
+
+          {incidentState.kind === "error" && (
+            <div className="box" role="alert">
+              <p>Could not load incident summary.</p>
+              <p className="muted">{incidentState.message}</p>
+              <button type="button" className="ghost" onClick={retry}>Retry</button>
+            </div>
+          )}
+
+          {incidentState.kind === "ok" && (
+            <>
+              {recentIncidents.length === 0 ? (
+                <div style={{ padding: "32px 16px", textAlign: "center", color: "var(--muted)", background: "var(--inset)", borderRadius: "var(--radius)" }}>
+                  <CheckCircleIcon size={24} style={{ color: "var(--ok)", margin: "0 auto 8px", display: "block" }} />
+                  <p style={{ margin: 0, fontWeight: 500 }}>No incidents open in this scope.</p>
+                  <p style={{ margin: "4px 0 0", fontSize: "12px" }}>All lab systems operational without open security tickets.</p>
+                </div>
+              ) : (
+                <div className="table-wrap" style={{ margin: 0 }}>
+                  <table className="grid">
+                    <thead>
+                      <tr>
+                        <th scope="col">Title</th>
+                        <th scope="col">Severity</th>
+                        <th scope="col">State</th>
+                        <th scope="col">Created</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {recentIncidents.map((incident) => (
+                        <tr key={incident.id} className={rowSpine(incident.state)}>
+                          <td>
+                            <Link href={`/incidents/${incident.id}`} style={{ fontWeight: 500 }}>
+                              {incident.title}
+                            </Link>
+                          </td>
+                          <td>
+                            <span className={severityBadge(incident.severity)}>
+                              {SEVERITY_LABEL[incident.severity] ?? incident.severity}
+                            </span>
+                          </td>
+                          <td>
+                            <span className={stateBadge(incident.state)}>
+                              {STATE_LABEL[incident.state] ?? incident.state}
+                            </span>
+                          </td>
+                          <td style={{ fontSize: "12px" }}>{formatTime(incident.created_at)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Quick Access Footer */}
+      <div style={{ marginTop: "24px", paddingTop: "16px", borderTop: "1px solid var(--border)", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
+        <p className="muted" style={{ fontSize: "12.5px", margin: 0 }}>
+          LabGuard Collegiate Operations · Built for Academic Computing Labs
+        </p>
+        <p className="muted" style={{ fontSize: "12.5px", margin: 0 }}>
+          <Link href="/devices">Devices Console</Link>
           {" · "}
-          <Link href="/reports">Download fleet reports</Link>
+          <Link href="/reports">Fleet Reports</Link>
           {" · "}
-          <Link href="/health">API health diagnostics</Link>
+          <Link href="/health">Health Diagnostics</Link>
         </p>
       </div>
     </div>
