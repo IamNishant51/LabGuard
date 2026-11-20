@@ -47,11 +47,15 @@ export default function TopBar() {
         .toUpperCase()
     : "LG";
 
+  if (pathname === "/") {
+    return null;
+  }
+
   return (
     <header className="topbar">
       <div className="topbar-inner">
         <div className="brand-wrap">
-          <Link href="/" className="brand">
+          <Link href="/dashboard" className="brand">
             <span className="crest-badge" aria-hidden="true">
               <MonitorIcon size={16} />
             </span>
@@ -62,6 +66,9 @@ export default function TopBar() {
           </Link>
         </div>
         <nav aria-label="Primary">
+          <Link href="/dashboard" aria-current={pathname === "/dashboard" ? "page" : undefined}>
+            Dashboard
+          </Link>
           <Link href="/devices" aria-current={pathname?.startsWith("/devices") ? "page" : undefined}>
             Devices
           </Link>

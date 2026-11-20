@@ -8,7 +8,7 @@ import { MonitorIcon } from "../../components/Icons";
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("next") ?? "/devices";
+  const next = params.get("next") ?? "/dashboard";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -45,7 +45,7 @@ function LoginForm() {
         return;
       }
       setPassword("");
-      const target = next.startsWith("/") && !next.startsWith("//") ? next : "/devices";
+      const target = next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
       router.replace(target);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 429)) {

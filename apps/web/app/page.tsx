@@ -1,592 +1,1109 @@
-"use client";
-
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useRequireAuth } from "../components/TopBar";
-import { SkeletonCards, SkeletonTable } from "../components/Skeletons";
 import {
   ActivityIcon,
   AlertTriangleIcon,
   ArrowUpRightIcon,
   BuildingIcon,
   CheckCircleIcon,
-  RefreshCwIcon,
+  CpuIcon,
+  HardDriveIcon,
+  MonitorIcon,
   ServerIcon,
   ShieldAlertIcon,
-  XCircleIcon,
 } from "../components/Icons";
-import {
-  ALERT_STATES,
-  ApiError,
-  api,
-  type AlertOut,
-  type IncidentOut,
-  type LabOut,
-  type StateCounts,
-  type SummaryOut,
-} from "../lib/api";
-import {
-  SEVERITY_LABEL,
-  STATE_LABEL,
-  canMutate,
-  rowSpine,
-  severityBadge,
-  shortId,
-  stateBadge,
-} from "../lib/lifecycle";
 
-const REFRESH_MS = 30_000;
-const RECENT_PAGE_SIZE = 5;
+export const metadata = {
+  title: "LabGuard • Collegiate Computer Lab Fleet Monitoring",
+  description:
+    "Enterprise-grade workstation fleet intelligence and privacy-first monitoring for university computer labs.",
+};
 
-function formatTime(value: string): string {
-  const ms = Date.parse(value.endsWith("Z") ? value : `${value}Z`);
-  if (Number.isNaN(ms)) return value;
-  return new Date(ms).toLocaleString();
-}
-
-type SectionState =
-  | { kind: "loading" }
-  | { kind: "ok" }
-  | { kind: "error"; message: string };
-
-export default function Home() {
-  const auth = useRequireAuth();
-  const [labs, setLabs] = useState<LabOut[]>([]);
-  const [labId, setLabId] = useState("");
-
-  const emptyCounts: StateCounts = { open: 0, acknowledged: 0, resolved: 0 };
-  const [alertCounts, setAlertCounts] = useState<StateCounts>(emptyCounts);
-  const [recentAlerts, setRecentAlerts] = useState<AlertOut[]>([]);
-  const [alertState, setAlertState] = useState<SectionState>({ kind: "loading" });
-
-  const [incidentCounts, setIncidentCounts] = useState<StateCounts>(emptyCounts);
-  const [recentIncidents, setRecentIncidents] = useState<IncidentOut[]>([]);
-  const [incidentState, setIncidentState] = useState<SectionState>({ kind: "loading" });
-
-  const [presence, setPresence] = useState<SummaryOut["devices"] | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-
-  const requestId = useRef(0);
-  const busy = useRef(false);
-
-  const load = useCallback(
-    async (signal: AbortSignal, myId: number) => {
-      if (busy.current) return;
-      busy.current = true;
-      setRefreshing(true);
-      try {
-        // Lab list is a nicety; a failure must not hide alert/incident sections.
-        try {
-          const labsPage = await api.labs(100, signal);
-          if (requestId.current === myId && !signal.aborted) setLabs(labsPage.items);
-        } catch {
-          // Reported via the section loads below when relevant; ignore here.
-        }
-        const lab = labId || undefined;
-        const scope = lab ? { lab_id: lab } : {};
-        // ponytail: one summary request for exact server counts plus two
-        // bounded recents (newest-first, 5 each). Three requests total per
-        // cycle instead of nine; alert/incident groups stay independent so
-        // one failure never hides the other section.
-        const [summaryResult, alertResult, incidentResult] = await Promise.all([
-          api.summary(lab, signal).then(
-            (v) => ({ ok: true as const, v }),
-            (e: unknown) => ({ ok: false as const, e })
-          ),
-          api.alerts({ ...scope, page: 1, page_size: RECENT_PAGE_SIZE }, signal).then(
-            (v) => ({ ok: true as const, v }),
-            (e: unknown) => ({ ok: false as const, e })
-          ),
-          api.incidents({ ...scope, page: 1, page_size: RECENT_PAGE_SIZE }, signal).then(
-            (v) => ({ ok: true as const, v }),
-            (e: unknown) => ({ ok: false as const, e })
-          ),
-        ]);
-        if (requestId.current !== myId || signal.aborted) return;
-        if (summaryResult.ok) {
-          setAlertCounts(summaryResult.v.alerts);
-          setIncidentCounts(summaryResult.v.incidents);
-          setPresence(summaryResult.v.devices);
-        } else {
-          const e = summaryResult.e;
-          if (!(e instanceof DOMException && e.name === "AbortError")) {
-            if (e instanceof ApiError && e.unauthenticated) return; // auth gate redirects
-            const message = e instanceof Error ? e.message : "Failed to load summary.";
-            setAlertState({ kind: "error", message });
-            setIncidentState({ kind: "error", message });
-            return;
-          }
-        }
-        if (alertResult.ok) {
-          setRecentAlerts(alertResult.v.items);
-          setAlertState({ kind: "ok" });
-        } else {
-          const e = alertResult.e;
-          if (e instanceof DOMException && e.name === "AbortError") return;
-          if (e instanceof ApiError && e.unauthenticated) return; // auth gate redirects
-          setAlertState({
-            kind: "error",
-            message: e instanceof Error ? e.message : "Failed to load alerts.",
-          });
-        }
-        if (incidentResult.ok) {
-          setRecentIncidents(incidentResult.v.items);
-          setIncidentState({ kind: "ok" });
-        } else {
-          const e = incidentResult.e;
-          if (e instanceof DOMException && e.name === "AbortError") return;
-          if (e instanceof ApiError && e.unauthenticated) return; // auth gate redirects
-          setIncidentState({
-            kind: "error",
-            message: e instanceof Error ? e.message : "Failed to load incidents.",
-          });
-        }
-      } finally {
-        busy.current = false;
-        setRefreshing(false);
-      }
-    },
-    [labId]
-  );
-
-  useEffect(() => {
-    if (auth.state !== "ok") return;
-    const controller = new AbortController();
-    const myId = ++requestId.current;
-    void load(controller.signal, myId);
-    const timer = setInterval(() => {
-      const ctrl = new AbortController();
-      void load(ctrl.signal, requestId.current);
-    }, REFRESH_MS);
-    return () => {
-      requestId.current += 1;
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, [auth.state, load]);
-
-  if (auth.state === "loading") {
-    return (
-      <div className="fade-in">
-        <SkeletonCards count={4} />
-        <SkeletonTable columns={5} rows={4} />
-      </div>
-    );
-  }
-  if (auth.state === "denied") return <p className="muted">Redirecting to login…</p>;
-  if (auth.state === "error")
-    return (
-      <div className="box" role="alert">
-        <p>Could not verify sign-in.</p>
-        <p className="muted">{auth.message}</p>
-      </div>
-    );
-
-  const retry = () => {
-    const ctrl = new AbortController();
-    void load(ctrl.signal, ++requestId.current);
-  };
-
-  const totalDevices = presence?.total ?? 0;
-  const onlineDevices = presence?.online ?? 0;
-  const staleDevices = presence?.stale ?? 0;
-  const offlineDevices = presence?.offline ?? 0;
-  const neverSeenDevices = presence?.never_seen ?? 0;
-
-  const onlinePct = totalDevices > 0 ? Math.round((onlineDevices / totalDevices) * 100) : 0;
-  const stalePct = totalDevices > 0 ? Math.round((staleDevices / totalDevices) * 100) : 0;
-  const offlinePct = totalDevices > 0 ? Math.round((offlineDevices / totalDevices) * 100) : 0;
-  const neverSeenPct = totalDevices > 0 ? Math.max(0, 100 - onlinePct - stalePct - offlinePct) : 0;
-
+export default function LandingPage() {
   return (
-    <div className="fade-in">
-      {/* Top Header & Actions */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          flexWrap: "wrap",
-          gap: "16px",
-          marginBottom: "16px",
-        }}
-      >
-        <div>
-          <h1>Campus Fleet Overview</h1>
-          <p className="page-sub">
-            Real-time telemetry, hardware health, and policy alerts for collegiate computer labs.
-          </p>
+    <div className="apple-landing">
+      {/* 1. Global Navigation Bar (Pure Black #000000, 44px) */}
+      <header className="apple-global-nav" aria-label="Global">
+        <div className="apple-global-nav-inner">
+          <Link href="/" className="apple-global-nav-brand">
+            <MonitorIcon size={16} />
+            <span>LabGuard</span>
+          </Link>
+          <nav aria-label="Global links">
+            <ul className="apple-global-nav-links">
+              <li>
+                <a href="#overview" className="apple-global-nav-link">
+                  Overview
+                </a>
+              </li>
+              <li>
+                <a href="#telemetry" className="apple-global-nav-link">
+                  Telemetry
+                </a>
+              </li>
+              <li>
+                <a href="#privacy" className="apple-global-nav-link">
+                  Privacy
+                </a>
+              </li>
+              <li>
+                <a href="#alerts" className="apple-global-nav-link">
+                  Alerts
+                </a>
+              </li>
+              <li>
+                <a href="#specs" className="apple-global-nav-link">
+                  Specs
+                </a>
+              </li>
+              <li>
+                <Link href="/dashboard" className="apple-global-nav-link">
+                  Console
+                </Link>
+              </li>
+            </ul>
+          </nav>
+          <Link href="/login" className="apple-btn-dark-utility">
+            Sign In
+          </Link>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-          <span className="badge badge-online">
-            <span className="pulse-dot" /> Live Telemetry
+      </header>
+
+      {/* 2. Frosted Sub-Navigation (Frosted Parchment #f5f5f7 @ 80%, 52px) */}
+      <div className="apple-sub-nav" aria-label="Product Navigation">
+        <div className="apple-sub-nav-inner">
+          <a href="#overview" className="apple-sub-nav-title">
+            LabGuard
+          </a>
+          <div className="apple-sub-nav-actions">
+            <a href="#telemetry" className="apple-sub-nav-link">
+              Telemetry
+            </a>
+            <a href="#privacy" className="apple-sub-nav-link">
+              Privacy Guarantee
+            </a>
+            <a href="#specs" className="apple-sub-nav-link">
+              Specifications
+            </a>
+            <Link
+              href="/dashboard"
+              className="apple-btn-primary apple-btn-primary-compact"
+            >
+              Open Console
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Hero Tile (Canvas Pure White #ffffff) */}
+      <section id="overview" className="apple-tile apple-tile-light">
+        <div className="apple-tile-inner">
+          <span className="apple-eyebrow apple-eyebrow-accent">
+            LabGuard Fleet
           </span>
-          <button
-            type="button"
-            className="ghost"
-            onClick={retry}
-            disabled={refreshing}
-            title="Sync fleet metrics immediately"
-          >
-            <RefreshCwIcon size={14} className={refreshing ? "spin" : ""} />
-            <span>{refreshing ? "Syncing…" : "Sync Now"}</span>
-          </button>
-        </div>
-      </div>
+          <h1 className="apple-hero-display">Fleet clarity. Total privacy.</h1>
+          <p className="apple-lead">
+            The collegiate workstation intelligence system. Sub-second heartbeats
+            and capacity analytics without user surveillance.
+          </p>
+          <div className="apple-cta-group">
+            <Link href="/dashboard" className="apple-btn-primary">
+              Open Console
+            </Link>
+            <a href="#specs" className="apple-btn-secondary-pill">
+              Explore Architecture
+            </a>
+            <a href="#privacy" className="apple-text-link">
+              Read Privacy Guarantee <span aria-hidden="true">→</span>
+            </a>
+          </div>
 
-      {/* Lab Filter Bar */}
-      <div className="filters" style={{ margin: "0 0 20px" }}>
-        <div className="field" style={{ minWidth: "240px" }}>
-          <label htmlFor="lab" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <BuildingIcon size={14} />
-            <span>Filter by Lab / Classroom</span>
-          </label>
-          <select id="lab" value={labId} onChange={(e) => setLabId(e.target.value)}>
-            <option value="">All campus labs ({labs.length} registered)</option>
-            {labs.map((lab) => (
-              <option key={lab.id} value={lab.id}>
-                {lab.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+          {/* Museum Product Frame with the signature Apple Product Shadow */}
+          <div className="apple-product-frame apple-product-shadow">
+            {/* Window Chrome */}
+            <div
+              style={{
+                background: "#f5f5f7",
+                padding: "12px 18px",
+                borderBottom: "1px solid #e2e8f0",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <span
+                  style={{
+                    width: "11px",
+                    height: "11px",
+                    borderRadius: "50%",
+                    backgroundColor: "#ff5f56",
+                    display: "inline-block",
+                  }}
+                />
+                <span
+                  style={{
+                    width: "11px",
+                    height: "11px",
+                    borderRadius: "50%",
+                    backgroundColor: "#ffbd2e",
+                    display: "inline-block",
+                  }}
+                />
+                <span
+                  style={{
+                    width: "11px",
+                    height: "11px",
+                    borderRadius: "50%",
+                    backgroundColor: "#27c93f",
+                    display: "inline-block",
+                  }}
+                />
+                <span
+                  style={{
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    color: "#64748b",
+                    marginLeft: "12px",
+                  }}
+                >
+                  labguard.campus.internal • Fleet Command
+                </span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    color: "#15803d",
+                    backgroundColor: "#f0fdf4",
+                    border: "1px solid #bbf7d0",
+                    padding: "3px 10px",
+                    borderRadius: "9999px",
+                  }}
+                >
+                  <span
+                    style={{
+                      width: "6px",
+                      height: "6px",
+                      borderRadius: "50%",
+                      backgroundColor: "#16a34a",
+                    }}
+                  />
+                  Live Telemetry
+                </span>
+              </div>
+            </div>
 
-      {/* Primary Bento Grid: Fleet Operational Health & Incident Command */}
-      <div className="bento-grid">
-        {/* Bento Hero Tile: Fleet Health & Active Status (Span 8) */}
-        <div className="bento-card bento-col-8">
-          <div className="bento-card-header">
-            <div>
-              <h2 className="bento-card-title">
+            {/* Mock Dashboard Body */}
+            <div style={{ padding: "24px", background: "#ffffff" }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+                  gap: "16px",
+                  marginBottom: "20px",
+                }}
+              >
+                <div
+                  style={{
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "10px",
+                    padding: "16px",
+                    background: "#f8fafc",
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      color: "#64748b",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.5px",
+                    }}
+                  >
+                    Turing Lab 101
+                  </div>
+                  <div
+                    style={{
+                      fontSize: "26px",
+                      fontWeight: 600,
+                      color: "#0f172a",
+                      marginTop: "4px",
+                    }}
+                  >
+                    32 / 32
+                  </div>
+                  <div
+                    style={{
+                      fontSize: "13px",
+                      color: "#16a34a",
+                      fontWeight: 500,
+                      marginTop: "2px",
+                    }}
+                  >
+                    100% Reporting • 0 Critical
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "10px",
+                    padding: "16px",
+                    background: "#f8fafc",
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      color: "#64748b",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.5px",
+                    }}
+                  >
+                    Ada Lovelace Hall 204
+                  </div>
+                  <div
+                    style={{
+                      fontSize: "26px",
+                      fontWeight: 600,
+                      color: "#0f172a",
+                      marginTop: "4px",
+                    }}
+                  >
+                    24 / 24
+                  </div>
+                  <div
+                    style={{
+                      fontSize: "13px",
+                      color: "#16a34a",
+                      fontWeight: 500,
+                      marginTop: "2px",
+                    }}
+                  >
+                    All Workstations Healthy
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "10px",
+                    padding: "16px",
+                    background: "#f8fafc",
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      color: "#64748b",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.5px",
+                    }}
+                  >
+                    Privacy Shield
+                  </div>
+                  <div
+                    style={{
+                      fontSize: "26px",
+                      fontWeight: 600,
+                      color: "#0066cc",
+                      marginTop: "4px",
+                    }}
+                  >
+                    Active
+                  </div>
+                  <div
+                    style={{
+                      fontSize: "13px",
+                      color: "#64748b",
+                      marginTop: "2px",
+                    }}
+                  >
+                    Zero Keystrokes / Screens
+                  </div>
+                </div>
+              </div>
+
+              {/* Workstations Sample Row */}
+              <div
+                style={{
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "10px",
+                  overflow: "hidden",
+                }}
+              >
+                <div
+                  style={{
+                    background: "#f1f5f9",
+                    padding: "10px 16px",
+                    display: "grid",
+                    gridTemplateColumns: "2fr 1fr 1fr 1fr 1fr",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    color: "#475569",
+                  }}
+                >
+                  <span>Workstation Host</span>
+                  <span>Operating System</span>
+                  <span>Heartbeat Pulse</span>
+                  <span>CPU / RAM Load</span>
+                  <span style={{ textAlign: "right" }}>Agent Status</span>
+                </div>
+                {[
+                  {
+                    host: "turing-pc-01.cs.campus",
+                    os: "Windows 11 Pro",
+                    pulse: "2s ago",
+                    cpu: "14%",
+                    ram: "4.2 / 16 GB",
+                    status: "Online",
+                  },
+                  {
+                    host: "turing-pc-02.cs.campus",
+                    os: "Ubuntu 24.04 LTS",
+                    pulse: "4s ago",
+                    cpu: "8%",
+                    ram: "3.8 / 16 GB",
+                    status: "Online",
+                  },
+                  {
+                    host: "turing-pc-03.cs.campus",
+                    os: "Windows 11 Pro",
+                    pulse: "1s ago",
+                    cpu: "21%",
+                    ram: "5.1 / 16 GB",
+                    status: "Online",
+                  },
+                ].map((row, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      padding: "12px 16px",
+                      borderTop: idx > 0 ? "1px solid #f1f5f9" : "none",
+                      display: "grid",
+                      gridTemplateColumns: "2fr 1fr 1fr 1fr 1fr",
+                      fontSize: "13.5px",
+                      alignItems: "center",
+                      color: "#1e293b",
+                    }}
+                  >
+                    <span style={{ fontWeight: 600, fontFamily: "monospace" }}>
+                      {row.host}
+                    </span>
+                    <span style={{ color: "#64748b" }}>{row.os}</span>
+                    <span style={{ color: "#16a34a", fontWeight: 500 }}>
+                      ● {row.pulse}
+                    </span>
+                    <span>
+                      {row.cpu} CPU • {row.ram}
+                    </span>
+                    <span style={{ textAlign: "right" }}>
+                      <span
+                        style={{
+                          backgroundColor: "#f0fdf4",
+                          color: "#15803d",
+                          padding: "2px 8px",
+                          borderRadius: "9999px",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          border: "1px solid #bbf7d0",
+                        }}
+                      >
+                        {row.status}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Tile 2 (Dark Canvas #272729) */}
+      <section id="telemetry" className="apple-tile apple-tile-dark-1">
+        <div className="apple-tile-inner">
+          <span className="apple-eyebrow apple-eyebrow-on-dark">
+            Real-Time Telemetry
+          </span>
+          <h2 className="apple-display-lg">
+            Every heartbeat. Across every campus lab.
+          </h2>
+          <p className="apple-lead apple-lead-muted">
+            Autonomous background agents stream sub-second hardware pulses with
+            under 15MB RAM footprint and zero-overhead native stdlib collectors.
+          </p>
+          <div className="apple-cta-group">
+            <Link href="/devices" className="apple-btn-primary">
+              View Workstations
+            </Link>
+            <a href="#specs" className="apple-text-link-on-dark">
+              Inspect Agent Protocol <span aria-hidden="true">→</span>
+            </a>
+          </div>
+
+          {/* Dark Showcase Frame with Product Shadow */}
+          <div className="apple-product-frame-dark apple-product-shadow">
+            <div
+              style={{
+                background: "#18181a",
+                padding: "14px 20px",
+                borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                 <ActivityIcon size={16} />
-                <span>Fleet Operational Health</span>
-              </h2>
-              <p className="bento-card-subtitle">
-                Aggregate presence and telemetry heartbeat from monitored lab workstations
-              </p>
-            </div>
-            <span className="badge badge-online">
-              {onlinePct}% Reporting
-            </span>
-          </div>
-
-          <div style={{ margin: "8px 0 16px" }}>
-            <div className="bento-stat-big">
-              {onlineDevices} <span style={{ fontSize: "18px", color: "var(--muted)", fontWeight: 500 }}>/ {totalDevices} Online</span>
-            </div>
-
-            {/* Proportional Multi-Segment Capacity Track */}
-            <div className="multi-segment-track" title={`Online: ${onlineDevices}, Stale: ${staleDevices}, Offline: ${offlineDevices}, Never Seen: ${neverSeenDevices}`}>
-              <div className="multi-segment-segment online" style={{ width: `${onlinePct}%` }} />
-              <div className="multi-segment-segment stale" style={{ width: `${stalePct}%` }} />
-              <div className="multi-segment-segment offline" style={{ width: `${offlinePct}%` }} />
-              <div className="multi-segment-segment never_seen" style={{ width: `${neverSeenPct}%` }} />
-            </div>
-
-            {/* Breakdown Badges */}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "12px", fontSize: "12px" }}>
-              <span className="badge badge-online">
-                ● {onlineDevices} Active ({onlinePct}%)
-              </span>
-              <span className="badge badge-stale">
-                ▲ {staleDevices} Delayed
-              </span>
-              <span className="badge badge-offline">
-                ■ {offlineDevices} Offline
-              </span>
-              <span className="badge badge-never_seen">
-                ○ {neverSeenDevices} Unenrolled
-              </span>
-            </div>
-          </div>
-
-          <div style={{ marginTop: "auto", paddingTop: "14px", borderTop: "1px solid var(--border-subtle)" }}>
-            <Link href="/devices" className="btn-primary" style={{ fontSize: "13px", padding: "6px 14px" }}>
-              <span>Open Fleet Console</span>
-              <ArrowUpRightIcon size={14} />
-            </Link>
-          </div>
-        </div>
-
-        {/* Bento Tile 2: Incident & Breach Command (Span 4) */}
-        <div className="bento-card bento-col-4">
-          <div className="bento-card-header">
-            <div>
-              <h2 className="bento-card-title">
-                <ShieldAlertIcon size={16} />
-                <span>Incident Command</span>
-              </h2>
-              <p className="bento-card-subtitle">
-                Active security breaches and hardware tickets
-              </p>
-            </div>
-            <span className={`badge ${incidentCounts.open > 0 ? "badge-severity-critical" : "badge-online"}`}>
-              {incidentCounts.open} Active
-            </span>
-          </div>
-
-          <div style={{ margin: "8px 0 16px" }}>
-            <div className="bento-stat-big">
-              {incidentCounts.open}
-              <span style={{ fontSize: "15px", color: "var(--muted)", fontWeight: 500, marginLeft: "8px" }}>
-                open tickets
-              </span>
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "8px", margin: "14px 0" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px" }}>
-                <span className="muted">Pending Triage Alerts</span>
-                <span className="num" style={{ fontWeight: 600 }}>{alertCounts.open}</span>
+                <span style={{ fontSize: "13px", fontWeight: 600, color: "#ffffff" }}>
+                  Telemetry Stream • Protocol v1.4
+                </span>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px" }}>
-                <span className="muted">Acknowledged Incidents</span>
-                <span className="num" style={{ fontWeight: 600 }}>{incidentCounts.acknowledged}</span>
+              <span
+                style={{
+                  fontSize: "12px",
+                  color: "#2997ff",
+                  fontFamily: "monospace",
+                }}
+              >
+                Heartbeat interval: 10s ± 1s jitter
+              </span>
+            </div>
+
+            <div style={{ padding: "24px" }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+                  gap: "18px",
+                }}
+              >
+                <div
+                  style={{
+                    background: "#252527",
+                    borderRadius: "12px",
+                    padding: "18px",
+                    border: "1px solid rgba(255, 255, 255, 0.08)",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      marginBottom: "12px",
+                      color: "#2997ff",
+                    }}
+                  >
+                    <CpuIcon size={18} />
+                    <span style={{ fontSize: "14px", fontWeight: 600, color: "#ffffff" }}>
+                      CPU Load Tracking
+                    </span>
+                  </div>
+                  <div style={{ fontSize: "32px", fontWeight: 600, color: "#ffffff" }}>
+                    12.4%
+                  </div>
+                  <p
+                    style={{
+                      fontSize: "14px",
+                      color: "#cccccc",
+                      margin: "6px 0 0 0",
+                      lineHeight: "1.4",
+                    }}
+                  >
+                    Normalized load across all active lab cores. No process command
+                    lines or user names sampled.
+                  </p>
+                </div>
+
+                <div
+                  style={{
+                    background: "#252527",
+                    borderRadius: "12px",
+                    padding: "18px",
+                    border: "1px solid rgba(255, 255, 255, 0.08)",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      marginBottom: "12px",
+                      color: "#2997ff",
+                    }}
+                  >
+                    <ServerIcon size={18} />
+                    <span style={{ fontSize: "14px", fontWeight: 600, color: "#ffffff" }}>
+                      Memory Headroom
+                    </span>
+                  </div>
+                  <div style={{ fontSize: "32px", fontWeight: 600, color: "#ffffff" }}>
+                    76.8%
+                  </div>
+                  <p
+                    style={{
+                      fontSize: "14px",
+                      color: "#cccccc",
+                      margin: "6px 0 0 0",
+                      lineHeight: "1.4",
+                    }}
+                  >
+                    Available RAM headroom across 56 student stations. Flags leak
+                    saturation before practicals begin.
+                  </p>
+                </div>
+
+                <div
+                  style={{
+                    background: "#252527",
+                    borderRadius: "12px",
+                    padding: "18px",
+                    border: "1px solid rgba(255, 255, 255, 0.08)",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      marginBottom: "12px",
+                      color: "#2997ff",
+                    }}
+                  >
+                    <HardDriveIcon size={18} />
+                    <span style={{ fontSize: "14px", fontWeight: 600, color: "#ffffff" }}>
+                      Disk Capacity Health
+                    </span>
+                  </div>
+                  <div style={{ fontSize: "32px", fontWeight: 600, color: "#ffffff" }}>
+                    342 GB
+                  </div>
+                  <p
+                    style={{
+                      fontSize: "14px",
+                      color: "#cccccc",
+                      margin: "6px 0 0 0",
+                      lineHeight: "1.4",
+                    }}
+                  >
+                    Root partition free space monitored via standard OS storage
+                    APIs. Zero personal file inspection.
+                  </p>
+                </div>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px" }}>
-                <span className="muted">Resolved Incidents</span>
-                <span className="num" style={{ fontWeight: 600 }}>{incidentCounts.resolved}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. Tile 3 (Parchment Canvas #f5f5f7) - Privacy & Security */}
+      <section id="privacy" className="apple-tile apple-tile-parchment">
+        <div className="apple-tile-inner">
+          <span className="apple-eyebrow apple-eyebrow-accent">
+            Institutional Trust
+          </span>
+          <h2 className="apple-display-lg">
+            We monitor the machine. Never the student.
+          </h2>
+          <p className="apple-lead">
+            Collegiate computing spaces belong to students. LabGuard guarantees
+            complete privacy by mathematical and architectural design.
+          </p>
+
+          <div className="apple-utility-grid-3">
+            <div className="apple-utility-card">
+              <div className="apple-card-icon">
+                <ShieldAlertIcon size={22} />
               </div>
-            </div>
-          </div>
-
-          <div style={{ marginTop: "auto", paddingTop: "14px", borderTop: "1px solid var(--border-subtle)", display: "flex", gap: "8px" }}>
-            <Link href="/incidents" className="ghost" style={{ fontSize: "13px", padding: "6px 14px", flex: 1 }}>
-              <span>View Incidents</span>
-              <ArrowUpRightIcon size={14} />
-            </Link>
-            {canMutate(auth.user) && (
-              <Link href="/incidents/new" className="btn-primary" style={{ fontSize: "13px", padding: "6px 14px" }}>
-                <span>+ New</span>
-              </Link>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Secondary Bento Grid: 4 Metric KPI Cards */}
-      <div className="bento-grid">
-        <div className="bento-card bento-col-3">
-          <div className="bento-card-header">
-            <span className="muted" style={{ fontSize: "12px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em" }}>
-              Total Fleet
-            </span>
-            <div className="bento-icon-badge">
-              <ServerIcon size={16} />
-            </div>
-          </div>
-          <div className="bento-stat-big num">{totalDevices}</div>
-          <p className="bento-card-subtitle">All provisioned workstations</p>
-        </div>
-
-        <div className="bento-card bento-col-3">
-          <div className="bento-card-header">
-            <span className="muted" style={{ fontSize: "12px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em" }}>
-              Online Active
-            </span>
-            <div className="bento-icon-badge" style={{ color: "var(--ok)", background: "var(--ok-bg)", borderColor: "var(--ok-border)" }}>
-              <CheckCircleIcon size={16} />
-            </div>
-          </div>
-          <div className="bento-stat-big num" style={{ color: "var(--ok-fg)" }}>{onlineDevices}</div>
-          <p className="bento-card-subtitle">Heartbeat within ≤ 120s</p>
-        </div>
-
-        <div className="bento-card bento-col-3">
-          <div className="bento-card-header">
-            <span className="muted" style={{ fontSize: "12px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em" }}>
-              Delayed / Stale
-            </span>
-            <div className="bento-icon-badge" style={{ color: "var(--warn)", background: "var(--warn-bg)", borderColor: "var(--warn-border)" }}>
-              <AlertTriangleIcon size={16} />
-            </div>
-          </div>
-          <div className="bento-stat-big num" style={{ color: "var(--warn-fg)" }}>{staleDevices}</div>
-          <p className="bento-card-subtitle">No report for 120s – 600s</p>
-        </div>
-
-        <div className="bento-card bento-col-3">
-          <div className="bento-card-header">
-            <span className="muted" style={{ fontSize: "12px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em" }}>
-              Offline Critical
-            </span>
-            <div className="bento-icon-badge" style={{ color: "var(--bad)", background: "var(--bad-bg)", borderColor: "var(--bad-border)" }}>
-              <XCircleIcon size={16} />
-            </div>
-          </div>
-          <div className="bento-stat-big num" style={{ color: "var(--bad-fg)" }}>{offlineDevices}</div>
-          <p className="bento-card-subtitle">No report for &gt; 600s</p>
-        </div>
-      </div>
-
-      {/* Tertiary Bento Grid: Recent Telemetry Alerts & Incidents Table */}
-      <div className="bento-grid">
-        {/* Recent Alerts (Span 7) */}
-        <div className="bento-card bento-col-7">
-          <div className="bento-card-header">
-            <div>
-              <h2 className="bento-card-title">
-                <AlertTriangleIcon size={16} />
-                <span>Recent Telemetry Alerts</span>
-              </h2>
-              <p className="bento-card-subtitle">
-                Latest hardware threshold breaches and policy alerts
+              <h3 className="apple-body-strong" style={{ margin: "0 0 8px 0" }}>
+                Zero Surveillance Architecture
+              </h3>
+              <p
+                className="apple-body"
+                style={{ margin: 0, color: "var(--apple-ink-muted-80)" }}
+              >
+                No keystroke loggers, no screen frame capture, no browser history
+                inspection, no webcam or microphone drivers. The agent physically
+                contains zero surveillance capabilities in code or dependencies.
               </p>
             </div>
-            <Link href="/alerts" className="ghost" style={{ fontSize: "12px", padding: "4px 10px" }}>
-              View all ({alertCounts.open}) →
-            </Link>
-          </div>
 
-          {alertState.kind === "loading" && <SkeletonTable columns={4} rows={4} />}
-
-          {alertState.kind === "error" && (
-            <div className="box" role="alert">
-              <p>Could not load alert summary.</p>
-              <p className="muted">{alertState.message}</p>
-              <button type="button" className="ghost" onClick={retry}>Retry</button>
-            </div>
-          )}
-
-          {alertState.kind === "ok" && (
-            <>
-              {recentAlerts.length === 0 ? (
-                <div style={{ padding: "32px 16px", textAlign: "center", color: "var(--muted)", background: "var(--inset)", borderRadius: "var(--radius)" }}>
-                  <CheckCircleIcon size={24} style={{ color: "var(--ok)", margin: "0 auto 8px", display: "block" }} />
-                  <p style={{ margin: 0, fontWeight: 500 }}>No active alerts in this scope.</p>
-                  <p style={{ margin: "4px 0 0", fontSize: "12px" }}>All workstation metrics within normal operating bounds.</p>
-                </div>
-              ) : (
-                <div className="table-wrap" style={{ margin: 0 }}>
-                  <table className="grid">
-                    <thead>
-                      <tr>
-                        <th scope="col">State</th>
-                        <th scope="col">Severity</th>
-                        <th scope="col">Rule</th>
-                        <th scope="col">Value</th>
-                        <th scope="col">Triggered</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {recentAlerts.map((alert) => (
-                        <tr key={alert.id} className={rowSpine(alert.state)}>
-                          <td>
-                            <span className={stateBadge(alert.state)}>
-                              {STATE_LABEL[alert.state] ?? alert.state}
-                            </span>
-                          </td>
-                          <td>
-                            <span className={severityBadge(alert.severity)}>
-                              {SEVERITY_LABEL[alert.severity] ?? alert.severity}
-                            </span>
-                          </td>
-                          <td className="mono">{shortId(alert.rule_id)}</td>
-                          <td className="num">
-                            {alert.triggered_value === null ? "—" : alert.triggered_value}
-                          </td>
-                          <td>
-                            <Link href={`/alerts/${alert.id}`}>{formatTime(alert.opened_at)}</Link>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-        {/* Active Incidents (Span 5) */}
-        <div className="bento-card bento-col-5">
-          <div className="bento-card-header">
-            <div>
-              <h2 className="bento-card-title">
-                <ShieldAlertIcon size={16} />
-                <span>Active Incidents Log</span>
-              </h2>
-              <p className="bento-card-subtitle">
-                Security actions, outages, and assigned staff reviews
+            <div className="apple-utility-card">
+              <div className="apple-card-icon">
+                <ServerIcon size={22} />
+              </div>
+              <h3 className="apple-body-strong" style={{ margin: "0 0 8px 0" }}>
+                Revocable Hardware Tokens
+              </h3>
+              <p
+                className="apple-body"
+                style={{ margin: 0, color: "var(--apple-ink-muted-80)" }}
+              >
+                Every workstation enrolls with a unique per-device token hashed
+                with SHA-256. Raw secrets are shown once at setup and never logged.
+                Instant one-click revocation from the admin console.
               </p>
             </div>
-            <Link href="/incidents" className="ghost" style={{ fontSize: "12px", padding: "4px 10px" }}>
-              View all →
+
+            <div className="apple-utility-card">
+              <div className="apple-card-icon">
+                <BuildingIcon size={22} />
+              </div>
+              <h3 className="apple-body-strong" style={{ margin: "0 0 8px 0" }}>
+                FERPA & Institutional Governance
+              </h3>
+              <p
+                className="apple-body"
+                style={{ margin: 0, color: "var(--apple-ink-muted-80)" }}
+              >
+                Engineered specifically for university CIOs and lab administrators.
+                Immutable audit logs record every configuration update, role change,
+                and alert rule modification for campus oversight.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Tile 4 (Dark Canvas 2: #2a2a2c) - Alert Automation */}
+      <section id="alerts" className="apple-tile apple-tile-dark-2">
+        <div className="apple-tile-inner">
+          <span className="apple-eyebrow apple-eyebrow-on-dark">
+            Autonomous Triage
+          </span>
+          <h2 className="apple-display-lg">
+            Alerts before students arrive for 9 AM lab.
+          </h2>
+          <p className="apple-lead apple-lead-muted">
+            Threshold-based anomaly evaluation detects dropped heartbeats, memory
+            thrashing, and disk saturation before class practicals begin.
+          </p>
+          <div className="apple-cta-group">
+            <Link href="/alert-rules" className="apple-btn-primary">
+              Configure Alert Rules
+            </Link>
+            <Link href="/incidents" className="apple-btn-secondary-pill-dark">
+              Explore Incident Command
             </Link>
           </div>
 
-          {incidentState.kind === "loading" && <SkeletonTable columns={3} rows={4} />}
-
-          {incidentState.kind === "error" && (
-            <div className="box" role="alert">
-              <p>Could not load incident summary.</p>
-              <p className="muted">{incidentState.message}</p>
-              <button type="button" className="ghost" onClick={retry}>Retry</button>
+          {/* Incident Timeline Visual Frame */}
+          <div className="apple-product-frame-dark apple-product-shadow">
+            <div
+              style={{
+                background: "#202022",
+                padding: "16px 22px",
+                borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                <AlertTriangleIcon size={18} />
+                <span style={{ fontSize: "14px", fontWeight: 600, color: "#ffffff" }}>
+                  Automated Incident Pipeline
+                </span>
+              </div>
+              <span
+                style={{
+                  fontSize: "12px",
+                  color: "#2997ff",
+                  padding: "4px 10px",
+                  borderRadius: "9999px",
+                  backgroundColor: "rgba(41, 151, 255, 0.12)",
+                }}
+              >
+                Rule Engine Active
+              </span>
             </div>
-          )}
 
-          {incidentState.kind === "ok" && (
-            <>
-              {recentIncidents.length === 0 ? (
-                <div style={{ padding: "32px 16px", textAlign: "center", color: "var(--muted)", background: "var(--inset)", borderRadius: "var(--radius)" }}>
-                  <CheckCircleIcon size={24} style={{ color: "var(--ok)", margin: "0 auto 8px", display: "block" }} />
-                  <p style={{ margin: 0, fontWeight: 500 }}>No incidents open in this scope.</p>
-                  <p style={{ margin: "4px 0 0", fontSize: "12px" }}>All lab systems operational without open security tickets.</p>
+            <div style={{ padding: "24px" }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                  gap: "16px",
+                }}
+              >
+                <div
+                  style={{
+                    border: "1px solid rgba(255, 255, 255, 0.1)",
+                    borderRadius: "10px",
+                    padding: "16px",
+                    background: "#252527",
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: "11px",
+                      color: "#2997ff",
+                      fontWeight: 600,
+                      textTransform: "uppercase",
+                    }}
+                  >
+                    1. Telemetry Ingestion
+                  </div>
+                  <div
+                    style={{
+                      fontSize: "15px",
+                      fontWeight: 600,
+                      color: "#ffffff",
+                      marginTop: "6px",
+                    }}
+                  >
+                    10s Continuous Beats
+                  </div>
+                  <p
+                    style={{
+                      fontSize: "13px",
+                      color: "#cccccc",
+                      marginTop: "6px",
+                      lineHeight: "1.4",
+                    }}
+                  >
+                    Bounded queue discards duplicate samples while tracking
+                    latency drift.
+                  </p>
                 </div>
-              ) : (
-                <div className="table-wrap" style={{ margin: 0 }}>
-                  <table className="grid">
-                    <thead>
-                      <tr>
-                        <th scope="col">Title</th>
-                        <th scope="col">Severity</th>
-                        <th scope="col">State</th>
-                        <th scope="col">Created</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {recentIncidents.map((incident) => (
-                        <tr key={incident.id} className={rowSpine(incident.state)}>
-                          <td>
-                            <Link href={`/incidents/${incident.id}`} style={{ fontWeight: 500 }}>
-                              {incident.title}
-                            </Link>
-                          </td>
-                          <td>
-                            <span className={severityBadge(incident.severity)}>
-                              {SEVERITY_LABEL[incident.severity] ?? incident.severity}
-                            </span>
-                          </td>
-                          <td>
-                            <span className={stateBadge(incident.state)}>
-                              {STATE_LABEL[incident.state] ?? incident.state}
-                            </span>
-                          </td>
-                          <td style={{ fontSize: "12px" }}>{formatTime(incident.created_at)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+
+                <div
+                  style={{
+                    border: "1px solid rgba(255, 255, 255, 0.1)",
+                    borderRadius: "10px",
+                    padding: "16px",
+                    background: "#252527",
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: "11px",
+                      color: "#2997ff",
+                      fontWeight: 600,
+                      textTransform: "uppercase",
+                    }}
+                  >
+                    2. Anomaly Evaluation
+                  </div>
+                  <div
+                    style={{
+                      fontSize: "15px",
+                      fontWeight: 600,
+                      color: "#ffffff",
+                      marginTop: "6px",
+                    }}
+                  >
+                    Custom Rule Windows
+                  </div>
+                  <p
+                    style={{
+                      fontSize: "13px",
+                      color: "#cccccc",
+                      marginTop: "6px",
+                      lineHeight: "1.4",
+                    }}
+                  >
+                    Calculates moving averages to prevent transient false
+                    alarms.
+                  </p>
                 </div>
-              )}
-            </>
-          )}
+
+                <div
+                  style={{
+                    border: "1px solid rgba(255, 255, 255, 0.1)",
+                    borderRadius: "10px",
+                    padding: "16px",
+                    background: "#252527",
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: "11px",
+                      color: "#2997ff",
+                      fontWeight: 600,
+                      textTransform: "uppercase",
+                    }}
+                  >
+                    3. Technician Resolution
+                  </div>
+                  <div
+                    style={{
+                      fontSize: "15px",
+                      fontWeight: 600,
+                      color: "#ffffff",
+                      marginTop: "6px",
+                    }}
+                  >
+                    One-Click Triage
+                  </div>
+                  <p
+                    style={{
+                      fontSize: "13px",
+                      color: "#cccccc",
+                      marginTop: "6px",
+                      lineHeight: "1.4",
+                    }}
+                  >
+                    Acknowledge alerts and link to university incident tickets
+                    seamlessly.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
 
-      {/* Quick Access Footer */}
-      <div style={{ marginTop: "24px", paddingTop: "16px", borderTop: "1px solid var(--border)", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
-        <p className="muted" style={{ fontSize: "12.5px", margin: 0 }}>
-          LabGuard Collegiate Operations · Built for Academic Computing Labs
-        </p>
-        <p className="muted" style={{ fontSize: "12.5px", margin: 0 }}>
-          <Link href="/devices">Devices Console</Link>
-          {" · "}
-          <Link href="/reports">Fleet Reports</Link>
-          {" · "}
-          <Link href="/health">Health Diagnostics</Link>
-        </p>
-      </div>
+      {/* 7. Tile 5 (Pure White Canvas #ffffff) - Engineering & Specs */}
+      <section id="specs" className="apple-tile apple-tile-light">
+        <div className="apple-tile-inner">
+          <span className="apple-eyebrow apple-eyebrow-accent">
+            Engineering Specifications
+          </span>
+          <h2 className="apple-display-lg">
+            Engineered for campus infrastructure.
+          </h2>
+          <p className="apple-lead">
+            Standard library first. Zero runtime bloat. Rock-solid stability on
+            Windows 11 and Ubuntu LTS.
+          </p>
+
+          <div className="apple-utility-grid-4">
+            <div className="apple-utility-card">
+              <div className="apple-card-icon">
+                <MonitorIcon size={20} />
+              </div>
+              <h3 className="apple-body-strong" style={{ margin: "0 0 8px 0" }}>
+                Windows & Ubuntu
+              </h3>
+              <p
+                className="apple-body"
+                style={{
+                  margin: 0,
+                  color: "var(--apple-ink-muted-80)",
+                  fontSize: "15px",
+                }}
+              >
+                Native Windows WMI/CIM and Linux /proc collector stdlib parsing.
+                Under 15MB resident RAM usage.
+              </p>
+            </div>
+
+            <div className="apple-utility-card">
+              <div className="apple-card-icon">
+                <ServerIcon size={20} />
+              </div>
+              <h3 className="apple-body-strong" style={{ margin: "0 0 8px 0" }}>
+                FastAPI & SQLAlchemy
+              </h3>
+              <p
+                className="apple-body"
+                style={{
+                  margin: 0,
+                  color: "var(--apple-ink-muted-80)",
+                  fontSize: "15px",
+                }}
+              >
+                Strict Pydantic 2 schemas, sub-5ms API response latency, and
+                support for SQLite or enterprise PostgreSQL.
+              </p>
+            </div>
+
+            <div className="apple-utility-card">
+              <div className="apple-card-icon">
+                <ActivityIcon size={20} />
+              </div>
+              <h3 className="apple-body-strong" style={{ margin: "0 0 8px 0" }}>
+                Bounded Backoff
+              </h3>
+              <p
+                className="apple-body"
+                style={{
+                  margin: 0,
+                  color: "var(--apple-ink-muted-80)",
+                  fontSize: "15px",
+                }}
+              >
+                Exponential backoff with jitter and bounded memory buffering
+                ensures network blips never drop telemetry.
+              </p>
+            </div>
+
+            <div className="apple-utility-card">
+              <div className="apple-card-icon">
+                <CheckCircleIcon size={20} />
+              </div>
+              <h3 className="apple-body-strong" style={{ margin: "0 0 8px 0" }}>
+                Role-Based Access
+              </h3>
+              <p
+                className="apple-body"
+                style={{
+                  margin: 0,
+                  color: "var(--apple-ink-muted-80)",
+                  fontSize: "15px",
+                }}
+              >
+                Admins, Lab Technicians, and Student Monitors with secure HttpOnly
+                session cookies and full audit logs.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 8. Footer (Parchment #f5f5f7, 64px padding, dense links) */}
+      <footer className="apple-footer">
+        <div className="apple-footer-inner">
+          <div className="apple-footer-grid">
+            <div className="apple-footer-col">
+              <h4>Operations Console</h4>
+              <ul>
+                <li>
+                  <Link href="/dashboard" className="apple-dense-link">
+                    Fleet Dashboard
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/devices" className="apple-dense-link">
+                    Workstation Inventory
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/alerts" className="apple-dense-link">
+                    Active Alerts
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/incidents" className="apple-dense-link">
+                    Incident Command
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/reports" className="apple-dense-link">
+                    Fleet Reports
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="apple-footer-col">
+              <h4>Security & Trust</h4>
+              <ul>
+                <li>
+                  <a href="#privacy" className="apple-dense-link">
+                    Privacy Guarantee
+                  </a>
+                </li>
+                <li>
+                  <a href="#privacy" className="apple-dense-link">
+                    Zero Surveillance Whitepaper
+                  </a>
+                </li>
+                <li>
+                  <a href="#privacy" className="apple-dense-link">
+                    SHA-256 Token Protocol
+                  </a>
+                </li>
+                <li>
+                  <a href="#privacy" className="apple-dense-link">
+                    FERPA Compliance Checklist
+                  </a>
+                </li>
+                <li>
+                  <Link href="/admin" className="apple-dense-link">
+                    Audit Log Standards
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="apple-footer-col">
+              <h4>Deployment</h4>
+              <ul>
+                <li>
+                  <a href="#specs" className="apple-dense-link">
+                    Windows MSI Agent Setup
+                  </a>
+                </li>
+                <li>
+                  <a href="#specs" className="apple-dense-link">
+                    Ubuntu Systemd Service
+                  </a>
+                </li>
+                <li>
+                  <a href="#specs" className="apple-dense-link">
+                    FastAPI Server Guide
+                  </a>
+                </li>
+                <li>
+                  <Link href="/health" className="apple-dense-link">
+                    API Health & Liveness
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/alert-rules" className="apple-dense-link">
+                    Alert Rule Templates
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="apple-footer-col">
+              <h4>University Lab Ops</h4>
+              <ul>
+                <li>
+                  <a href="#overview" className="apple-dense-link">
+                    Lab Management Guide
+                  </a>
+                </li>
+                <li>
+                  <Link href="/login" className="apple-dense-link">
+                    Technician Sign In
+                  </Link>
+                </li>
+                <li>
+                  <a
+                    href="https://github.com/IamNishant51/LabGuard"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="apple-dense-link"
+                  >
+                    GitHub Repository
+                  </a>
+                </li>
+                <li>
+                  <a href="#specs" className="apple-dense-link">
+                    System Architecture
+                  </a>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="apple-footer-legal">
+            <div className="apple-fine-print">
+              Copyright © 2026 LabGuard Systems. All rights reserved. Collegiate
+              Computer Lab Fleet Intelligence Platform.
+            </div>
+            <div className="apple-fine-print">
+              Privacy Notice: LabGuard monitors workstation hardware health metrics
+              (CPU, memory, disk, network availability) solely for lab uptime and
+              maintenance. Keystroke logging, screen viewing, personal file
+              collection, and student identity surveillance are strictly excluded by
+              design.
+            </div>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

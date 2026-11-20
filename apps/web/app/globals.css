@@ -1340,3 +1340,647 @@ button.ghost[aria-pressed="true"] {
     scroll-behavior: auto !important;
   }
 }
+
+/* ==========================================================================
+   Apple Design Analysis System (DESIGN-apple.md)
+   Collegiate Product Landing Page
+   ========================================================================== */
+
+:root {
+  --apple-primary: #0066cc;
+  --apple-primary-focus: #0071e3;
+  --apple-primary-on-dark: #2997ff;
+  --apple-ink: #1d1d1f;
+  --apple-body-on-dark: #ffffff;
+  --apple-body-muted: #cccccc;
+  --apple-ink-muted-80: #333333;
+  --apple-ink-muted-48: #7a7a7a;
+  --apple-divider-soft: #f0f0f0;
+  --apple-hairline: #e0e0e0;
+  --apple-canvas: #ffffff;
+  --apple-canvas-parchment: #f5f5f7;
+  --apple-surface-pearl: #fafafc;
+  --apple-surface-tile-1: #272729;
+  --apple-surface-tile-2: #2a2a2c;
+  --apple-surface-tile-3: #252527;
+  --apple-surface-black: #000000;
+  --apple-chip-translucent: rgba(210, 210, 215, 0.64);
+}
+
+/* Unconstrain main container when landing page is rendered */
+main:has(.apple-landing) {
+  max-width: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  width: 100% !important;
+}
+
+.apple-landing {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: var(--apple-ink);
+  background-color: var(--apple-canvas);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Global Nav Bar (height 44px, pure black) */
+.apple-global-nav {
+  background-color: var(--apple-surface-black);
+  height: 44px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 101;
+}
+
+.apple-global-nav-inner {
+  max-width: 1024px;
+  width: 100%;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.apple-global-nav-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.12px;
+}
+
+.apple-global-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.apple-global-nav-link {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.0;
+  letter-spacing: -0.12px;
+  color: rgba(255, 255, 255, 0.8);
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.apple-global-nav-link:hover {
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.apple-btn-dark-utility {
+  background-color: var(--apple-ink);
+  color: var(--apple-body-on-dark);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.29;
+  letter-spacing: -0.224px;
+  border-radius: 8px;
+  padding: 6px 14px;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.apple-btn-dark-utility:active {
+  transform: scale(0.95);
+}
+
+.apple-btn-dark-utility:hover {
+  text-decoration: none;
+  background-color: #2a2a2c;
+  color: #ffffff;
+}
+
+/* Frosted Sub Navigation (height 52px, frosted parchment) */
+.apple-sub-nav {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  height: 52px;
+  width: 100%;
+  background-color: rgba(245, 245, 247, 0.82);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.apple-sub-nav-inner {
+  max-width: 1024px;
+  width: 100%;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.apple-sub-nav-title {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.19;
+  letter-spacing: 0.231px;
+  color: var(--apple-ink);
+  text-decoration: none;
+}
+
+.apple-sub-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.apple-sub-nav-link {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.29;
+  letter-spacing: -0.224px;
+  color: var(--apple-ink-muted-80);
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.apple-sub-nav-link:hover {
+  color: var(--apple-primary);
+  text-decoration: none;
+}
+
+/* Buttons System */
+.apple-btn-primary {
+  background-color: var(--apple-primary);
+  color: #ffffff !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.47;
+  letter-spacing: -0.374px;
+  border-radius: 9999px;
+  padding: 11px 22px;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  cursor: pointer;
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.apple-btn-primary:active {
+  transform: scale(0.95);
+}
+
+.apple-btn-primary:focus-visible {
+  outline: 2px solid var(--apple-primary-focus);
+  outline-offset: 2px;
+}
+
+.apple-btn-primary-compact {
+  font-size: 13.5px;
+  padding: 7px 16px;
+  line-height: 1.2;
+}
+
+.apple-btn-secondary-pill {
+  background-color: transparent;
+  color: var(--apple-primary) !important;
+  border: 1px solid var(--apple-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.47;
+  letter-spacing: -0.374px;
+  border-radius: 9999px;
+  padding: 11px 22px;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.apple-btn-secondary-pill:active {
+  transform: scale(0.95);
+}
+
+.apple-btn-secondary-pill:hover {
+  background-color: rgba(0, 102, 204, 0.05);
+  text-decoration: none;
+}
+
+.apple-btn-secondary-pill-dark {
+  background-color: transparent;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.47;
+  letter-spacing: -0.374px;
+  border-radius: 9999px;
+  padding: 11px 22px;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 120ms ease;
+}
+
+.apple-btn-secondary-pill-dark:active {
+  transform: scale(0.95);
+}
+
+.apple-btn-secondary-pill-dark:hover {
+  border-color: #ffffff;
+  text-decoration: none;
+}
+
+.apple-text-link {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-size: 17px;
+  font-weight: 400;
+  color: var(--apple-primary);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.apple-text-link:hover {
+  text-decoration: underline;
+}
+
+.apple-text-link-on-dark {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-size: 17px;
+  font-weight: 400;
+  color: var(--apple-primary-on-dark);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.apple-text-link-on-dark:hover {
+  text-decoration: underline;
+}
+
+/* Product Tiles Alternating Stack */
+.apple-tile {
+  width: 100%;
+  padding: 80px 24px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  border-radius: 0;
+  border: none;
+}
+
+.apple-tile-inner {
+  max-width: 1024px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.apple-tile-light {
+  background-color: var(--apple-canvas);
+  color: var(--apple-ink);
+}
+
+.apple-tile-parchment {
+  background-color: var(--apple-canvas-parchment);
+  color: var(--apple-ink);
+}
+
+.apple-tile-dark-1 {
+  background-color: var(--apple-surface-tile-1);
+  color: var(--apple-body-on-dark);
+}
+
+.apple-tile-dark-2 {
+  background-color: var(--apple-surface-tile-2);
+  color: var(--apple-body-on-dark);
+}
+
+.apple-tile-dark-3 {
+  background-color: var(--apple-surface-tile-3);
+  color: var(--apple-body-on-dark);
+}
+
+/* Typography Hierarchy */
+.apple-hero-display {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  font-size: 56px;
+  font-weight: 600;
+  line-height: 1.07;
+  letter-spacing: -0.28px;
+  margin: 0 0 12px 0;
+}
+
+.apple-display-lg {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0;
+  margin: 0 0 12px 0;
+}
+
+.apple-lead {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1.14;
+  letter-spacing: 0.196px;
+  margin: 0 0 24px 0;
+  max-width: 780px;
+}
+
+.apple-lead-muted {
+  color: var(--apple-body-muted);
+}
+
+.apple-body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.47;
+  letter-spacing: -0.374px;
+}
+
+.apple-body-strong {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.24;
+  letter-spacing: -0.374px;
+}
+
+.apple-eyebrow {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  margin-bottom: 8px;
+}
+
+.apple-eyebrow-accent {
+  color: var(--apple-primary);
+}
+
+.apple-eyebrow-on-dark {
+  color: var(--apple-primary-on-dark);
+}
+
+.apple-cta-group {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 48px;
+  flex-wrap: wrap;
+}
+
+/* The Single Signature Apple Product Shadow */
+.apple-product-shadow {
+  box-shadow: rgba(0, 0, 0, 0.22) 3px 5px 30px 0 !important;
+}
+
+/* Museum Product Mockup Container */
+.apple-product-frame {
+  max-width: 960px;
+  width: 100%;
+  background: #ffffff;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  text-align: left;
+}
+
+.apple-product-frame-dark {
+  max-width: 960px;
+  width: 100%;
+  background: #1e1e20;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  text-align: left;
+}
+
+/* Store Utility Grid Cards */
+.apple-utility-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  width: 100%;
+  margin-top: 16px;
+}
+
+.apple-utility-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  width: 100%;
+  margin-top: 16px;
+}
+
+.apple-utility-card {
+  background-color: var(--apple-canvas);
+  border: 1px solid var(--apple-hairline);
+  border-radius: 18px;
+  padding: 24px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+}
+
+.apple-utility-card-dark {
+  background-color: #1e1e20;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 18px;
+  padding: 24px;
+  text-align: left;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+}
+
+.apple-card-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  background-color: var(--apple-canvas-parchment);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+  color: var(--apple-ink);
+}
+
+.apple-card-icon-dark {
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+  color: #ffffff;
+}
+
+/* Footer Region */
+.apple-footer {
+  background-color: var(--apple-canvas-parchment);
+  color: var(--apple-ink-muted-80);
+  padding: 64px 24px 48px 24px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.apple-footer-inner {
+  max-width: 1024px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.apple-footer-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 32px;
+  margin-bottom: 48px;
+}
+
+.apple-footer-col h4 {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.29;
+  letter-spacing: -0.224px;
+  color: var(--apple-ink);
+  margin: 0 0 12px 0;
+}
+
+.apple-footer-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.apple-footer-col li {
+  margin: 0;
+}
+
+.apple-dense-link {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 2.1;
+  letter-spacing: 0;
+  color: var(--apple-ink-muted-80);
+  text-decoration: none;
+  transition: color 120ms ease;
+  display: block;
+}
+
+.apple-dense-link:hover {
+  color: var(--apple-primary);
+  text-decoration: none;
+}
+
+.apple-footer-legal {
+  border-top: 1px solid var(--apple-hairline);
+  padding-top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.apple-fine-print {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: -0.12px;
+  color: var(--apple-ink-muted-48);
+}
+
+/* Responsive Breakpoints (DESIGN-apple.md) */
+@media (max-width: 834px) {
+  .apple-global-nav-links {
+    display: none;
+  }
+  .apple-sub-nav-actions .apple-sub-nav-link {
+    display: none;
+  }
+  .apple-utility-grid-3 {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .apple-utility-grid-4 {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+  }
+  .apple-footer-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .apple-hero-display {
+    font-size: 34px !important;
+    line-height: 1.12 !important;
+  }
+  .apple-display-lg {
+    font-size: 28px !important;
+    line-height: 1.15 !important;
+  }
+  .apple-lead {
+    font-size: 20px !important;
+    line-height: 1.25 !important;
+  }
+  .apple-tile {
+    padding: 48px 16px !important;
+  }
+  .apple-utility-grid-4 {
+    grid-template-columns: 1fr;
+  }
+  .apple-footer-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+}
+
+@media (max-width: 419px) {
+  .apple-hero-display {
+    font-size: 28px !important;
+  }
+}
+
