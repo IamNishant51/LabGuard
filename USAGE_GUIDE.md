@@ -49,14 +49,13 @@ If you ran `seed_demo.py`, the following test credentials are ready to use:
 ## Features & Testing Walkthrough
 
 ### 1. Fleet Overview (`/`)
-* **Live Presence Counters**: Displays active fleet health metrics:
-  * **Total Fleet**: Overall count of enrolled workstations.
-  * **Online & Active**: Devices reporting within 120 seconds with pulsating emerald indicator.
-  * **Delayed / Stale**: Heartbeats delayed between 120s and 600s.
-  * **Offline Workstations**: Workstations silent for over 600 seconds.
-  * **Never Seen**: Enrolled records awaiting agent configuration.
+* **Bento Grid Architecture**: Structured into modular, high-density Bento cards inspired by shadcn/ui and modern operations centers:
+  * **Fleet Operational Health (Hero Bento Tile)**: Primary fleet capacity card featuring total workstation count, live percentage reporting gauge, multi-segment proportional health track (Online / Stale / Offline / Unenrolled), and direct action button.
+  * **Incident Command (Bento Tile)**: Triage hub displaying active incident count, severity distribution, and pending alert counters with fast access to ticket creation.
+  * **Status Metric Tiles (4-Column Bento Row)**: Discrete KPI cards for Total Fleet, Online & Active (with pulsing emerald indicator), Delayed / Stale, and Offline Critical.
+  * **Recent Telemetry Alerts & Incidents Table**: High-density data grid with clean badges, monospace rule identifiers, and direct link to incident investigation.
 * **Lab Scoping**: Filter by specific labs (e.g. `Ada Lovelace Lab 301` or `Turing Computing Center`).
-* **Instant Sync**: Click **Sync Now** to immediately trigger an outbound refresh cycle.
+* **Instant Sync**: Click **Sync Now** to immediately trigger an outbound refresh cycle with animated spinner.
 
 ### 2. Workstations Fleet Console (`/devices`)
 * **Fleet Ledger**: Search workstations by hostname, filter by status, and view platform badges (`Windows 11`, `Ubuntu 22.04 LTS`).
@@ -122,7 +121,8 @@ The agent starts outbound metric collection using `psutil`, sending CPU %, RAM, 
 
 * **Strict Privacy Boundary**: The agent collects ONLY hostname, OS platform, CPU load %, RAM usage, disk volume sizes, and agent version. It NEVER collects keystrokes, screenshots, browser history, personal files, webcam/microphone data, or user accounts.
 * **Zero Remote Execution**: No remote shell, arbitrary command execution, or remote shutdown capabilities exist by design.
-* **Zero Dependencies UI**: Built entirely with native semantic HTML, strict TypeScript, and accessible CSS tokens—no external UI or chart libraries required.
+* **Modern shadcn Light Design System**: Clean slate/zinc aesthetic, pure white cards on neutral canvas (`#f8fafc`), subtle micro-shadows, rounded pill badges, crisp Lucide SVG icons, and responsive Bento grids.
+* **Zero Dependencies UI**: Built entirely with native semantic HTML, strict TypeScript, and accessible CSS tokens—no external bloated CSS or component bundles required.
 * **WCAG Accessibility**: Full keyboard navigation, visible focus rings, tabular numbers, and full `prefers-reduced-motion` compliance.
 
 ---
