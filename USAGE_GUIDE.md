@@ -48,7 +48,18 @@ If you ran `seed_demo.py`, the following test credentials are ready to use:
 
 ## Features & Testing Walkthrough
 
-### 1. Fleet Overview (`/`)
+### 1. Apple-Inspired Product Landing Page (`/`)
+* **Gallery-Style Alternating Tiles**: Implements the photography-first Apple design system defined in `DESIGN-apple.md`:
+  * **Global Nav Bar (44px, Pure Black)**: Pinned top navigation with subtle links and utility Sign In button.
+  * **Frosted Sub-Nav (52px, Parchment @ 80%)**: Sticky glassmorphic bar with backdrop blur, category anchor links, and persistent Action Blue (`#0066cc`) pill CTA.
+  * **Hero Tile (Canvas White)**: High-impact display headline (`56px / 600`), negative letter tracking, Action Blue pill CTA, ghost secondary pill, and a museum-grade collegiate fleet console preview resting on the surface with the signature Apple drop-shadow (`box-shadow: rgba(0, 0, 0, 0.22) 3px 5px 30px 0`).
+  * **Real-time Telemetry Tile (Dark #272729)**: Showcases sub-second heartbeats, zero user overhead, and hardware metrics with Sky Link Blue (`#2997ff`) highlights.
+  * **Privacy Architecture Tile (Parchment #f5f5f7)**: 3-column utility card grid detailing zero surveillance guarantee, SHA-256 revocable per-device tokens, and FERPA compliance.
+  * **Autonomous Triage Tile (Dark #2a2a2c)**: Automated anomaly detection pipeline and incident workflow.
+  * **Engineering Specs Tile (Canvas White)**: 4-column spec grid covering Windows/Ubuntu support, FastAPI + SQLAlchemy 2 backend, and bounded ring buffer queuing.
+  * **Parchment Dense Footer (64px)**: 4-column scannable link directory with relaxed 2.41 line-height and institutional privacy fine-print.
+
+### 2. Fleet Overview & Operations Dashboard (`/dashboard`)
 * **Bento Grid Architecture**: Structured into modular, high-density Bento cards inspired by shadcn/ui and modern operations centers:
   * **Fleet Operational Health (Hero Bento Tile)**: Primary fleet capacity card featuring total workstation count, live percentage reporting gauge, multi-segment proportional health track (Online / Stale / Offline / Unenrolled), and direct action button.
   * **Incident Command (Bento Tile)**: Triage hub displaying active incident count, severity distribution, and pending alert counters with fast access to ticket creation.
@@ -57,7 +68,7 @@ If you ran `seed_demo.py`, the following test credentials are ready to use:
 * **Lab Scoping**: Filter by specific labs (e.g. `Ada Lovelace Lab 301` or `Turing Computing Center`).
 * **Instant Sync**: Click **Sync Now** to immediately trigger an outbound refresh cycle with animated spinner.
 
-### 2. Workstations Fleet Console (`/devices`)
+### 3. Workstations Fleet Console (`/devices`)
 * **Fleet Ledger**: Search workstations by hostname, filter by status, and view platform badges (`Windows 11`, `Ubuntu 22.04 LTS`).
 * **Workstation Detail (`/devices/[id]`)**:
   * **Hardware Gauges**: Visual capacity progress bars for CPU load, RAM usage, and volume capacities (e.g., `C:\`, `D:\`).
