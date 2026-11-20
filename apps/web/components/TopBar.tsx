@@ -105,7 +105,7 @@ export default function TopBar() {
           {loaded && user !== null && (
             <div className="user-chip">
               <span className="user-avatar" title={user.email}>{userInitials}</span>
-              <span>{user.display_name}</span>
+              <span className="user-name">{user.display_name}</span>
               <span className={`role-pill ${user.role}`}>{user.role}</span>
               <button type="button" className="link-button" onClick={onLogout} title="Sign out of console">
                 <LogOutIcon size={13} />
