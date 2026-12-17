@@ -24,7 +24,7 @@ import math
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -38,6 +38,7 @@ from labguard_api.models import (
     Device,
     Lab,
     Metric,
+    MetricVolume,
 )
 
 # Upper bound on devices evaluated by one presence sweep (mirrors the M6
@@ -179,12 +180,23 @@ def _recent_values(
     db: Session, device_id: uuid.UUID, metric: str, limit: int
 ) -> list[float | None]:
     """Newest-first watched readings, bounded to ``limit`` rows (<= 10)."""
+    if metric == AlertMetric.DISK:
+        # Agents send disk usage per volume with top-level disk_percent = None;
+        # fall back to the fullest volume on that heartbeat so disk rules fire.
+        stmt = (
+            select(func.coalesce(func.max(Metric.disk_percent), func.max(MetricVolume.disk_percent)))
+            .outerjoin(MetricVolume, MetricVolume.metric_id == Metric.id)
+            .where(Metric.device_id == device_id)
+            .group_by(Metric.id, Metric.recorded_at)
+            .order_by(Metric.recorded_at.desc(), Metric.id.desc())
+            .limit(limit)
+        )
+        return list(db.scalars(stmt))
     column = {
         AlertMetric.CPU: Metric.cpu_percent,
         AlertMetric.MEMORY: Metric.memory_percent,
-        AlertMetric.DISK: Metric.disk_percent,
     }[metric]
-    rows = list(
+    return list(
         db.scalars(
             select(column)
             .where(Metric.device_id == device_id)
@@ -192,7 +204,6 @@ def _recent_values(
             .limit(limit)
         )
     )
-    return list(rows)
 
 
 def _device_rules(db: Session, device: Device, metrics: tuple[str, ...]) -> list[AlertRule]:

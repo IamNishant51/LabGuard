@@ -1,8 +1,8 @@
 import Link from "next/link";
+import { LandingHeroAuth, LandingNavAuth } from "../components/LandingAuth";
 import {
   ActivityIcon,
   AlertTriangleIcon,
-  ArrowUpRightIcon,
   BuildingIcon,
   CheckCircleIcon,
   CpuIcon,
@@ -13,21 +13,39 @@ import {
 } from "../components/Icons";
 
 export const metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
   title: "LabGuard • Collegiate Computer Lab Fleet Monitoring",
   description:
     "Enterprise-grade workstation fleet intelligence and privacy-first monitoring for university computer labs.",
+  openGraph: {
+    title: "LabGuard • Collegiate Computer Lab Fleet Monitoring",
+    description:
+      "Enterprise-grade workstation fleet intelligence and privacy-first monitoring for university computer labs.",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "LabGuard Fleet Intelligence Console",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "LabGuard • Collegiate Computer Lab Fleet Monitoring",
+    description:
+      "Enterprise-grade workstation fleet intelligence and privacy-first monitoring for university computer labs.",
+    images: ["/og-image.png"],
+  },
 };
 
 export default function LandingPage() {
   return (
     <div className="apple-landing">
-      {/* 1. Pristine Light Frosted Navigation Bar (No Black Nav) */}
+      {/* 1. Frosted Navigation Bar */}
       <header className="apple-frosted-nav" aria-label="Main Navigation">
         <div className="apple-frosted-nav-inner">
           <Link href="/" className="apple-nav-brand">
-            <span className="apple-nav-logo" aria-hidden="true">
-              <MonitorIcon size={18} />
-            </span>
             <span className="apple-nav-title">LabGuard</span>
           </Link>
 
@@ -50,94 +68,46 @@ export default function LandingPage() {
             </a>
           </nav>
 
-          {/* Nav Actions + Mobile Menu Toggle */}
-          <div className="apple-nav-actions">
-            <Link href="/login" className="apple-nav-signin">
-              Sign In
-            </Link>
-            <Link
-              href="/dashboard"
-              className="apple-btn-primary apple-btn-primary-compact"
-            >
-              Open Console
-            </Link>
-
-            {/* Mobile Hamburger Drawer using native semantic details/summary */}
-            <details className="apple-mobile-menu">
-              <summary
-                className="apple-mobile-menu-trigger"
-                aria-label="Toggle navigation menu"
-              >
-                <span className="apple-hamburger-bar" />
-                <span className="apple-hamburger-bar" />
-                <span className="apple-hamburger-bar" />
-              </summary>
-              <div className="apple-mobile-dropdown">
-                <a href="#overview" className="apple-mobile-dropdown-link">
-                  Overview
-                </a>
-                <a href="#telemetry" className="apple-mobile-dropdown-link">
-                  Telemetry
-                </a>
-                <a href="#privacy" className="apple-mobile-dropdown-link">
-                  Privacy Guarantee
-                </a>
-                <a href="#alerts" className="apple-mobile-dropdown-link">
-                  Alerts
-                </a>
-                <a href="#specs" className="apple-mobile-dropdown-link">
-                  Specifications
-                </a>
-                <div className="apple-mobile-dropdown-divider" />
-                <Link
-                  href="/login"
-                  className="apple-mobile-dropdown-link"
-                  style={{ fontWeight: 600 }}
-                >
-                  Sign In
-                </Link>
-                <Link
-                  href="/dashboard"
-                  className="apple-btn-primary"
-                  style={{
-                    width: "100%",
-                    marginTop: "8px",
-                    boxSizing: "border-box",
-                  }}
-                >
-                  Open Console
-                </Link>
-              </div>
-            </details>
-          </div>
+          {/* Dynamic Auth Actions (Login if logged out, Console if logged in) */}
+          <LandingNavAuth />
         </div>
       </header>
 
       {/* 2. Hero Tile (Canvas Pure White #ffffff) */}
-      <section id="overview" className="apple-tile apple-tile-light">
+      <section id="overview" className="apple-tile apple-tile-light apple-hero-section">
         <div className="apple-tile-inner">
-          <span className="apple-eyebrow apple-eyebrow-accent">
-            LabGuard Fleet
-          </span>
-          <h1 className="apple-hero-display">Fleet clarity. Total privacy.</h1>
-          <p className="apple-lead">
-            The collegiate workstation intelligence system. Sub-second heartbeats
-            and capacity analytics without user surveillance.
+          <h1 className="apple-hero-display apple-hero-reveal">
+            <span>Fleet clarity.</span>
+            <span className="apple-hero-display-secondary">Total privacy.</span>
+          </h1>
+          <p className="apple-lead apple-hero-reveal">
+            The collegiate workstation intelligence system. Sub-second telemetry
+            and capacity analytics with zero student surveillance.
           </p>
-          <div className="apple-cta-group">
-            <Link href="/dashboard" className="apple-btn-primary">
-              Open Console
-            </Link>
-            <a href="#specs" className="apple-btn-secondary-pill">
-              Explore Architecture
-            </a>
-            <a href="#privacy" className="apple-text-link">
-              Read Privacy Guarantee <span aria-hidden="true">→</span>
-            </a>
+          <LandingHeroAuth />
+
+          {/* Studio Display Hardware Render with Apple Product Shadow */}
+          <div className="apple-hero-media apple-product-shadow apple-hero-media-reveal">
+            <picture>
+              <source
+                srcSet="/images/hero-fleet-display.webp"
+                type="image/webp"
+              />
+              <img
+                src="/images/hero-fleet-display.png"
+                alt="LabGuard Fleet Monitoring Console on Studio Display"
+                width={1920}
+                height={1080}
+                loading="eager"
+                decoding="async"
+                fetchPriority="high"
+                className="apple-media-img"
+              />
+            </picture>
           </div>
 
-          {/* Museum Product Frame with signature Apple Product Shadow */}
-          <div className="apple-product-frame apple-product-shadow">
+          {/* Museum Product Frame with Live Telemetry Table */}
+          <div className="apple-product-frame apple-product-shadow" style={{ marginTop: "36px" }}>
             {/* Window Chrome */}
             <div className="apple-mock-chrome">
               <div className="apple-mock-dots-cluster">
@@ -145,12 +115,11 @@ export default function LandingPage() {
                 <span className="apple-mock-dot yellow" />
                 <span className="apple-mock-dot green" />
                 <span className="apple-mock-host">
-                  labguard.campus.internal • Fleet Command
+                  labguard.campus.internal • Fleet Command (Sample Preview)
                 </span>
               </div>
               <div className="apple-mock-status-pill">
-                <span className="apple-mock-pulse-dot" />
-                Live Telemetry
+                Sample Preview · Illustrative Data
               </div>
             </div>
 
@@ -159,7 +128,7 @@ export default function LandingPage() {
               <div className="apple-mock-stats">
                 <div className="apple-mock-stat-card">
                   <div className="apple-mock-stat-label">Turing Lab 101</div>
-                  <div className="apple-mock-stat-value">32 / 32</div>
+                  <div className="apple-mock-stat-value" data-numeric="true">32 / 32</div>
                   <div className="apple-mock-stat-sub ok">
                     100% Reporting • 0 Critical
                   </div>
@@ -169,7 +138,7 @@ export default function LandingPage() {
                   <div className="apple-mock-stat-label">
                     Ada Lovelace Hall 204
                   </div>
-                  <div className="apple-mock-stat-value">24 / 24</div>
+                  <div className="apple-mock-stat-value" data-numeric="true">24 / 24</div>
                   <div className="apple-mock-stat-sub ok">
                     All Workstations Healthy
                   </div>
@@ -188,6 +157,9 @@ export default function LandingPage() {
 
               {/* Workstations Sample Table with Responsive Scroll */}
               <div className="apple-mock-table-wrap">
+                <div className="apple-mock-scroll-hint">
+                  ← Scroll table to view all columns →
+                </div>
                 <div className="apple-mock-table-grid">
                   <div className="apple-mock-table-head">
                     <span>Workstation Host</span>
@@ -227,10 +199,10 @@ export default function LandingPage() {
                         {row.host}
                       </span>
                       <span className="apple-mock-os-cell">{row.os}</span>
-                      <span className="apple-mock-pulse-cell">
+                      <span className="apple-mock-pulse-cell" data-numeric="true">
                         ● {row.pulse}
                       </span>
-                      <span>
+                      <span data-numeric="true">
                         {row.cpu} CPU • {row.ram}
                       </span>
                       <span style={{ textAlign: "right" }}>
@@ -247,18 +219,15 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* 3. Tile 2 (Dark Canvas #272729) */}
+      {/* 3. Tile 2 (Dark Canvas #272729) - Telemetry */}
       <section id="telemetry" className="apple-tile apple-tile-dark-1">
         <div className="apple-tile-inner">
-          <span className="apple-eyebrow apple-eyebrow-on-dark">
-            Real-Time Telemetry
-          </span>
           <h2 className="apple-display-lg">
             Every heartbeat. Across every campus lab.
           </h2>
           <p className="apple-lead apple-lead-muted">
-            Autonomous background agents stream sub-second hardware pulses with
-            under 15MB RAM footprint and zero-overhead native stdlib collectors.
+            Lightweight background agents stream periodic hardware heartbeats via
+            a cross-platform Python collector without inspecting user files or processes.
           </p>
           <div className="apple-cta-group">
             <Link href="/devices" className="apple-btn-primary">
@@ -275,12 +244,32 @@ export default function LandingPage() {
               <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                 <ActivityIcon size={16} />
                 <span style={{ fontSize: "13px", fontWeight: 600, color: "#ffffff" }}>
-                  Telemetry Stream • Protocol v1.4
+                  Telemetry Stream • Sample Snapshot
                 </span>
               </div>
-              <span className="apple-mock-freq-badge">
-                Heartbeat interval: 10s ± 1s jitter
+              <span className="apple-mock-freq-badge" data-numeric="true">
+                Default cadence: 30s heartbeat
               </span>
+            </div>
+
+            {/* Pulse Architecture Visual */}
+            <div className="apple-media-banner">
+              <picture>
+                <source
+                  srcSet="/images/telemetry-pulse.webp"
+                  type="image/webp"
+                />
+                <img
+                  src="/images/telemetry-pulse.png"
+                  alt="Telemetry Pulse Architecture Illustration"
+                  width={1920}
+                  height={1080}
+                  loading="lazy"
+                  decoding="async"
+                  className="apple-media-img"
+                  style={{ maxHeight: "380px" }}
+                />
+              </picture>
             </div>
 
             <div style={{ padding: "24px" }}>
@@ -290,7 +279,7 @@ export default function LandingPage() {
                     <CpuIcon size={18} />
                     <span>CPU Load Tracking</span>
                   </div>
-                  <div className="apple-mock-telemetry-val">12.4%</div>
+                  <div className="apple-mock-telemetry-val" data-numeric="true">12.4%</div>
                   <p className="apple-mock-telemetry-desc">
                     Normalized load across all active lab cores. No process command
                     lines or user names sampled.
@@ -302,9 +291,9 @@ export default function LandingPage() {
                     <ServerIcon size={18} />
                     <span>Memory Headroom</span>
                   </div>
-                  <div className="apple-mock-telemetry-val">76.8%</div>
+                  <div className="apple-mock-telemetry-val" data-numeric="true">76.8%</div>
                   <p className="apple-mock-telemetry-desc">
-                    Available RAM headroom across 56 student stations. Flags leak
+                    Available RAM headroom across lab workstations. Flags leak
                     saturation before practicals begin.
                   </p>
                 </div>
@@ -314,7 +303,7 @@ export default function LandingPage() {
                     <HardDriveIcon size={18} />
                     <span>Disk Capacity Health</span>
                   </div>
-                  <div className="apple-mock-telemetry-val">342 GB</div>
+                  <div className="apple-mock-telemetry-val" data-numeric="true">342 GB</div>
                   <p className="apple-mock-telemetry-desc">
                     Root partition free space monitored via standard OS storage
                     APIs. Zero personal file inspection.
@@ -329,9 +318,6 @@ export default function LandingPage() {
       {/* 4. Tile 3 (Parchment Canvas #f5f5f7) - Privacy & Security */}
       <section id="privacy" className="apple-tile apple-tile-parchment">
         <div className="apple-tile-inner">
-          <span className="apple-eyebrow apple-eyebrow-accent">
-            Institutional Trust
-          </span>
           <h2 className="apple-display-lg">
             We monitor the machine. Never the student.
           </h2>
@@ -339,6 +325,26 @@ export default function LandingPage() {
             Collegiate computing spaces belong to students. LabGuard guarantees
             complete privacy by mathematical and architectural design.
           </p>
+
+          {/* Titanium Security Enclave Visual */}
+          <div className="apple-showcase-media apple-product-shadow" style={{ background: "#ffffff" }}>
+            <picture>
+              <source
+                srcSet="/images/privacy-enclave.webp"
+                type="image/webp"
+              />
+              <img
+                src="/images/privacy-enclave.png"
+                alt="Hardware Cryptographic Shield Security Enclave"
+                width={1920}
+                height={1080}
+                loading="lazy"
+                decoding="async"
+                className="apple-media-img"
+                style={{ maxHeight: "420px" }}
+              />
+            </picture>
+          </div>
 
           <div className="apple-utility-grid-3">
             <div className="apple-utility-card">
@@ -398,9 +404,6 @@ export default function LandingPage() {
       {/* 5. Tile 4 (Dark Canvas 2: #2a2a2c) - Alert Automation */}
       <section id="alerts" className="apple-tile apple-tile-dark-2">
         <div className="apple-tile-inner">
-          <span className="apple-eyebrow apple-eyebrow-on-dark">
-            Autonomous Triage
-          </span>
           <h2 className="apple-display-lg">
             Alerts before students arrive for 9 AM lab.
           </h2>
@@ -438,11 +441,11 @@ export default function LandingPage() {
                     1. Telemetry Ingestion
                   </div>
                   <div className="apple-mock-pipeline-title">
-                    10s Continuous Beats
+                    30s Periodic Beats
                   </div>
                   <p className="apple-mock-telemetry-desc">
-                    Bounded queue discards duplicate samples while tracking
-                    latency drift.
+                    Bounded HTTP retries with jitter recover from short LAN
+                    blips without unbounded local queues.
                   </p>
                 </div>
 
@@ -451,11 +454,11 @@ export default function LandingPage() {
                     2. Anomaly Evaluation
                   </div>
                   <div className="apple-mock-pipeline-title">
-                    Custom Rule Windows
+                    Consecutive Samples
                   </div>
                   <p className="apple-mock-telemetry-desc">
-                    Calculates moving averages to prevent transient false
-                    alarms.
+                    Requires consecutive threshold breaches (1–10 samples) to
+                    prevent transient false alarms.
                   </p>
                 </div>
 
@@ -480,9 +483,6 @@ export default function LandingPage() {
       {/* 6. Tile 5 (Pure White Canvas #ffffff) - Engineering & Specs */}
       <section id="specs" className="apple-tile apple-tile-light">
         <div className="apple-tile-inner">
-          <span className="apple-eyebrow apple-eyebrow-accent">
-            Engineering Specifications
-          </span>
           <h2 className="apple-display-lg">
             Engineered for campus infrastructure.
           </h2>
@@ -490,6 +490,26 @@ export default function LandingPage() {
             Standard library first. Zero runtime bloat. Rock-solid stability on
             Windows 11 and Ubuntu LTS.
           </p>
+
+          {/* Dual-OS Studio Photography */}
+          <div className="apple-showcase-media apple-product-shadow" style={{ background: "#f5f5f7" }}>
+            <picture>
+              <source
+                srcSet="/images/dual-os-specs.webp"
+                type="image/webp"
+              />
+              <img
+                src="/images/dual-os-specs.png"
+                alt="Windows 11 and Ubuntu LTS Dual-Monitor Studio Setup"
+                width={1920}
+                height={1080}
+                loading="lazy"
+                decoding="async"
+                className="apple-media-img"
+                style={{ maxHeight: "440px" }}
+              />
+            </picture>
+          </div>
 
           <div className="apple-utility-grid-4">
             <div className="apple-utility-card">
@@ -507,8 +527,8 @@ export default function LandingPage() {
                   fontSize: "15px",
                 }}
               >
-                Native Windows WMI/CIM and Linux /proc collector stdlib parsing.
-                Under 15MB resident RAM usage.
+                Cross-platform psutil collector for Windows and Ubuntu Linux
+                reporting CPU, memory, and per-volume disk usage.
               </p>
             </div>
 
@@ -527,8 +547,8 @@ export default function LandingPage() {
                   fontSize: "15px",
                 }}
               >
-                Strict Pydantic 2 schemas, sub-5ms API response latency, and
-                support for SQLite or enterprise PostgreSQL.
+                Strict Pydantic v2 validation, Alembic migrations, and support
+                for SQLite or PostgreSQL.
               </p>
             </div>
 
@@ -547,8 +567,8 @@ export default function LandingPage() {
                   fontSize: "15px",
                 }}
               >
-                Exponential backoff with jitter and bounded memory buffering
-                ensures network blips never drop telemetry.
+                Exponential backoff with jitter and explicit HTTP timeouts
+                prevents synchronized retry storms on campus networks.
               </p>
             </div>
 
@@ -619,23 +639,18 @@ export default function LandingPage() {
                   </a>
                 </li>
                 <li>
-                  <a href="#privacy" className="apple-dense-link">
-                    Zero Surveillance Whitepaper
-                  </a>
-                </li>
-                <li>
-                  <a href="#privacy" className="apple-dense-link">
+                  <a href="#specs" className="apple-dense-link">
                     SHA-256 Token Protocol
                   </a>
                 </li>
                 <li>
-                  <a href="#privacy" className="apple-dense-link">
-                    FERPA Compliance Checklist
+                  <a href="#alerts" className="apple-dense-link">
+                    Alert & Incident Model
                   </a>
                 </li>
                 <li>
                   <Link href="/admin" className="apple-dense-link">
-                    Audit Log Standards
+                    Audit Log Viewer
                   </Link>
                 </li>
               </ul>
@@ -646,17 +661,7 @@ export default function LandingPage() {
               <ul>
                 <li>
                   <a href="#specs" className="apple-dense-link">
-                    Windows MSI Agent Setup
-                  </a>
-                </li>
-                <li>
-                  <a href="#specs" className="apple-dense-link">
-                    Ubuntu Systemd Service
-                  </a>
-                </li>
-                <li>
-                  <a href="#specs" className="apple-dense-link">
-                    FastAPI Server Guide
+                    Agent & API Specs
                   </a>
                 </li>
                 <li>
@@ -666,7 +671,7 @@ export default function LandingPage() {
                 </li>
                 <li>
                   <Link href="/alert-rules" className="apple-dense-link">
-                    Alert Rule Templates
+                    Alert Rule Configuration
                   </Link>
                 </li>
               </ul>

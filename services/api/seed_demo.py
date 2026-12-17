@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
 
 from sqlalchemy import select
-from labguard_api.database import get_engine, get_session_factory
+from labguard_api.database import get_session_factory
 from labguard_api.models import (
     User, Role, Lab, LabMembership, Device, AgentCredential,
     Metric, MetricVolume, AlertRule, Alert, Incident, IncidentAlert, AuditLog
@@ -15,7 +15,6 @@ from labguard_api.models import (
 from labguard_api.security import hash_password, new_device_token, hash_device_token
 
 def seed():
-    engine = get_engine()
     SessionFactory = get_session_factory()
     db = SessionFactory()
     try:

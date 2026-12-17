@@ -156,7 +156,7 @@ export default function AdminPage() {
         <h1>Administration</h1>
         <p>Only global administrators can manage accounts and labs.</p>
         <p className="muted">
-          <Link href="/">Back to overview</Link>
+          <Link href="/dashboard">Back to overview</Link>
         </p>
       </div>
     );
@@ -314,7 +314,7 @@ export default function AdminPage() {
   return (
     <div className="fade-in">
       <p className="crumb">
-        <Link href="/">Overview</Link> / Administration
+        <Link href="/dashboard">Overview</Link> / Administration
       </p>
       <h1>Campus System Administration</h1>
       <p className="page-sub">

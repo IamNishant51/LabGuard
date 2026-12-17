@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api, type UserOut } from "../lib/api";
-import { LogOutIcon, MonitorIcon } from "./Icons";
+import { LogOutIcon } from "./Icons";
 
 export default function TopBar() {
   const pathname = usePathname();
@@ -13,6 +13,11 @@ export default function TopBar() {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
+    if (pathname === "/" || pathname === "/login") {
+      setUser(null);
+      setLoaded(true);
+      return;
+    }
     const controller = new AbortController();
     api
       .me(controller.signal)
@@ -56,13 +61,7 @@ export default function TopBar() {
       <div className="topbar-inner">
         <div className="brand-wrap">
           <Link href="/dashboard" className="brand">
-            <span className="crest-badge" aria-hidden="true">
-              <MonitorIcon size={16} />
-            </span>
-            <span className="brand-meta">
-              <span className="brand-title">LabGuard</span>
-              <span className="brand-sub">Campus Workstations</span>
-            </span>
+            <span className="brand-title">LabGuard</span>
           </Link>
         </div>
         <nav aria-label="Primary">

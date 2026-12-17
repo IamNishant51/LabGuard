@@ -16,6 +16,7 @@ import {
 import {
   SEVERITY_LABEL,
   STATE_LABEL,
+  canMutate,
   rowSpine,
   severityBadge,
   shortId,
@@ -49,6 +50,9 @@ export default function AlertsPage() {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
   const [message, setMessage] = useState("");
+  const [sweepBusy, setSweepBusy] = useState(false);
+  const [sweepStatus, setSweepStatus] = useState("");
+  const [sweepError, setSweepError] = useState("");
   const requestId = useRef(0);
   const busy = useRef(false);
 
@@ -159,13 +163,59 @@ export default function AlertsPage() {
 
   const totalPages = Math.max(1, Math.ceil(total / TABLE_PAGE_SIZE));
   const filtered = labId !== "" || deviceId !== "" || ruleId !== "" || stateFilter !== "" || severityFilter !== "";
+  const canSweep = canMutate(auth.user) && (labId !== "" || auth.user?.role === "admin");
+
+  async function runSweep() {
+    setSweepBusy(true);
+    setSweepStatus("");
+    setSweepError("");
+    try {
+      const res = await api.presenceSweep(labId || undefined);
+      setSweepStatus(
+        `Presence sweep complete: ${res.evaluated_devices} evaluated, ${res.opened} opened, ${res.resolved} resolved.`
+      );
+      const ctrl = new AbortController();
+      void load(ctrl.signal, ++requestId.current);
+    } catch (err) {
+      setSweepError(err instanceof Error ? err.message : "Could not run presence sweep.");
+    } finally {
+      setSweepBusy(false);
+    }
+  }
 
   return (
     <div className="fade-in">
-      <h1>Policy Alerts</h1>
-      <p className="page-sub">
-        Hardware metric breaches and offline presence alerts detected across managed workstations.
-      </p>
+      <div className="page-head">
+        <div>
+          <h1>Policy Alerts</h1>
+          <p className="page-sub">
+            Hardware metric breaches and offline presence alerts detected across managed workstations.
+          </p>
+        </div>
+        {canMutate(auth.user) && (
+          <div className="row-actions">
+            <button
+              type="button"
+              className="ghost"
+              disabled={sweepBusy || !canSweep}
+              title={canSweep ? undefined : "Select a lab to run a presence sweep."}
+              onClick={() => void runSweep()}
+            >
+              {sweepBusy ? "Sweeping…" : "Run presence sweep"}
+            </button>
+          </div>
+        )}
+      </div>
+      {sweepError !== "" && (
+        <div className="box" role="alert">
+          <p>{sweepError}</p>
+        </div>
+      )}
+      {sweepStatus !== "" && (
+        <div className="box" role="status">
+          <p>{sweepStatus}</p>
+        </div>
+      )}
 
       {state === "loading" && (
         <div className="fade-in">

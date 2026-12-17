@@ -69,7 +69,7 @@ Migrations (from `services/api`, with `DATABASE_URL` exported):
 Initial-admin bootstrap (run once against a fresh database):
 1. Start the API with `DATABASE_URL` pointing at the migrated database.
 2. `POST /api/v1/auth/bootstrap` with `{ "email", "password" (min 12 chars, max 72 bytes), "display_name" }` returns `201` and the admin user.
-3. Any later call returns `403 BOOTSTRAP_CLOSED`. Further users, labs, and memberships are managed through the lab endpoints (labs are created by the admin; see `docs/API_CONTRACT.md`).
+3. Any later call returns `403 BOOTSTRAP_CLOSED`. After that, global admins create further accounts at `/api/v1/users` (or the Admin screen in the web app), create labs, and assign members; see `docs/API_CONTRACT.md`.
 
 Security properties and limits (M2):
 - Bcrypt cost-12 password hashing; opaque 256-bit session tokens, SHA-256 hash at rest, 12-hour expiry, logout revocation.

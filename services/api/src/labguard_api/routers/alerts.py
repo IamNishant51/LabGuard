@@ -24,7 +24,17 @@ from labguard_api.deps import (
     require_lab_operator,
 )
 from labguard_api.errors import forbidden, invalid_filter
-from labguard_api.models import Alert, AlertState, Lab, LabMembership, Role, Severity, User
+from labguard_api.models import (
+    Alert,
+    AlertState,
+    Incident,
+    IncidentAlert,
+    Lab,
+    LabMembership,
+    Role,
+    Severity,
+    User,
+)
 from labguard_api.schemas import AlertOut, Page, PresenceSweepOut
 from labguard_api.services.alert_evaluator import (
     acknowledge_alert,
@@ -82,6 +92,7 @@ def list_alerts(
     rule_id: uuid.UUID | None = None,
     state: str | None = None,
     severity: str | None = None,
+    unattached: bool = False,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=MAX_PAGE_SIZE),
 ) -> Page:
@@ -109,6 +120,17 @@ def list_alerts(
                 f"Query parameter 'severity' must be one of {', '.join(Severity.ALL)}."
             )
         base = base.where(Alert.severity == severity)
+    if unattached:
+        active_link = (
+            select(IncidentAlert.id)
+            .join(Incident, Incident.id == IncidentAlert.incident_id)
+            .where(
+                IncidentAlert.alert_id == Alert.id,
+                Incident.state.in_(AlertState.ACTIVE),
+            )
+            .exists()
+        )
+        base = base.where(~active_link)
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
     pages = max(math.ceil(total / page_size), 1)
     page = min(page, pages)

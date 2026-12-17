@@ -2,14 +2,21 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRequireAuth } from "../../../components/TopBar";
-import { ApiError, SEVERITIES, api, type AlertOut, type LabOut } from "../../../lib/api";
-import { SEVERITY_LABEL, canMutate } from "../../../lib/lifecycle";
+import {
+  ApiError,
+  SEVERITIES,
+  api,
+  type AlertOut,
+  type DeviceOut,
+  type LabOut,
+} from "../../../lib/api";
+import { SEVERITY_LABEL, STATE_LABEL, canMutate, shortId } from "../../../lib/lifecycle";
 
-function alertLabel(a: AlertOut): string {
-  const value = a.triggered_value === null ? "no value" : a.triggered_value;
-  return `${a.state} · ${a.severity} · ${value} · ${a.opened_at}`;
+function formatLocalTime(value: string): string {
+  const ms = Date.parse(value.endsWith("Z") ? value : `${value}Z`);
+  return Number.isNaN(ms) ? value : new Date(ms).toLocaleString();
 }
 
 export default function NewIncidentPage() {
@@ -19,6 +26,8 @@ export default function NewIncidentPage() {
   const [labs, setLabs] = useState<LabOut[]>([]);
   const [labId, setLabId] = useState("");
   const [alerts, setAlerts] = useState<AlertOut[]>([]);
+  const [devices, setDevices] = useState<DeviceOut[]>([]);
+  const [ruleNames, setRuleNames] = useState<Map<string, string>>(new Map());
   const [alertsState, setAlertsState] = useState<"idle" | "loading" | "error">("idle");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [title, setTitle] = useState("");
@@ -50,11 +59,16 @@ export default function NewIncidentPage() {
     }
     const controller = new AbortController();
     setAlertsState("loading");
-    api
-      .alerts({ lab_id: labId, page: 1, page_size: 100 }, controller.signal)
-      .then((page) => {
+    Promise.all([
+      api.alerts({ lab_id: labId, unattached: true, page: 1, page_size: 100 }, controller.signal),
+      api.devices({ lab_id: labId, page: 1, page_size: 100 }, controller.signal),
+      api.alertRules({ lab_id: labId, page: 1, page_size: 100 }, controller.signal),
+    ])
+      .then(([page, devicesPage, rulesPage]) => {
         if (controller.signal.aborted) return;
         setAlerts(page.items);
+        setDevices(devicesPage.items);
+        setRuleNames(new Map(rulesPage.items.map((r) => [r.id, r.name])));
         setSelected(new Set());
         setAlertsState("idle");
       })
@@ -65,6 +79,20 @@ export default function NewIncidentPage() {
       });
     return () => controller.abort();
   }, [auth.state, labId]);
+
+  const deviceNames = useMemo(
+    () => new Map(devices.map((d) => [d.id, d.hostname])),
+    [devices]
+  );
+
+  function alertLabel(a: AlertOut): string {
+    const rule = ruleNames.get(a.rule_id) ?? shortId(a.rule_id);
+    const host = deviceNames.get(a.device_id) ?? shortId(a.device_id);
+    const stateLabel = STATE_LABEL[a.state] ?? a.state;
+    const sevLabel = SEVERITY_LABEL[a.severity] ?? a.severity;
+    const value = a.triggered_value === null ? "no value" : a.triggered_value;
+    return `${rule} · ${host} · ${stateLabel} · ${sevLabel} · ${value} · ${formatLocalTime(a.opened_at)}`;
+  }
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -220,7 +248,7 @@ export default function NewIncidentPage() {
             <p className="muted">Could not load alerts for this lab.</p>
           )}
           {labId !== "" && alertsState === "idle" && alerts.length === 0 && (
-            <p className="muted">No alerts in this lab.</p>
+            <p className="muted">No unattached alerts in this lab.</p>
           )}
           {alertsState === "idle" &&
             alerts.map((a) => (

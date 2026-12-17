@@ -385,5 +385,54 @@ Use synthetic names such as `DEMO-PC-001`. Clearly label seeded demo data. Never
   light mode only; no frontend test framework (browser subagent is the UI
   test layer).
 
+## M9 administration, audit, and hardening QA closeout (2026-11-19/20, Windows localhost QA)
+
+- Scope: `POST/GET/PATCH /api/v1/users`, `GET /api/v1/audit-logs`,
+  `GET /api/v1/labs/{lab_id}/members`, `lab.created` plus
+  `lab_member.added|updated|removed` audit actions, CORS `DELETE`, env-driven
+  `Secure` cookie (`LABGUARD_COOKIE_SECURE`), and the screens that use them:
+  `/admin` (accounts, labs, members, audit viewer), device registration on
+  `/devices`, enrollment token / revoke / deactivate on `/devices/[id]`,
+  conditional Admin nav entry, login cookie-rejection message. No migration,
+  no new dependency.
+- Backend gates: `pytest` 182 passed (1 pre-existing third-party starlette
+  `BlockingPortal` deprecation warning); `ruff check .` clean; `mypy src` clean
+  (24 files). New: `test_users.py` (10), `test_audit_logs.py` (3),
+  `test_cors.py::test_preflight_allows_member_delete`,
+  `test_auth.py::test_cookie_secure_follows_env`, plus lab/membership audit
+  cases in `test_labs.py` (list roster, membership audit, lab creation audit).
+  Cover: create/list/filter/patch, duplicate email, invalid role/short
+  password, self-lockout guard, password reset revoking sessions, deactivated
+  login block, admin-only reads (401/403), audit pagination/filters and
+  secret-free metadata, roster visibility 404-masking.
+- Agent gates: `pytest` 82 passed in `agent/.venv`; `ruff`/`mypy src` clean via
+  the API venv (the agent venv ships runtime deps only).
+- Frontend gates (Node v24.18.0): `npm run lint` clean; `npm run typecheck`
+  clean; `npm run build` success with `/admin`, `/dashboard`, `/reports`, and
+  all prior routes. Node 22 compatibility remains unverified.
+- Live browser QA (Chrome DevTools, scratch SQLite API + `next dev` on
+  `127.0.0.1:8011`/`:3011`, real form login, repo untouched): login persists
+  across reload when app and API share the hostname; `/admin` renders accounts,
+  labs and a 22-row audit table with local timestamps; create account,
+  duplicate-email 409 message, filter/clear, edit-persist-after-reload,
+  deactivate/reactivate, disabled self-deactivate, create/rename lab, add
+  member, role change (upsert, no duplicate), Remove (204 + "Member removed."),
+  audit action filter (`lab_member.removed` → 3 rows), device registration,
+  token issue (shown once, new token on re-issue), revoke, deactivate; staff
+  account sees no Admin link, `/admin` notice, and a readable 403 on device
+  registration. 390px: `scrollWidth == clientWidth` (no page overflow), tables
+  scroll inside `.table-wrap`.
+- Defects found by QA and fixed: (1) CORS allowed methods omitted `DELETE`, so
+  the member Remove button failed preflight — now includes `DELETE` with a
+  regression test; (2) lab creation wrote no audit row — `lab.created` added,
+  with a test; (3) a login that returned 200 but lost the `SameSite=Lax`
+  cookie (app and API on different hostnames) bounced silently — the login
+  screen now reports the host mismatch. Also: membership changes were
+  unaudited; they now write `lab_member.*` rows.
+- Known limitations: the admin account list loads the first 100 accounts and
+  says so; browser QA used SQLite, so PostgreSQL-specific behaviour still
+  relies on the migration tests; Node 22 and physical Windows/Ubuntu pilots
+  remain environmental items.
+
 ## Cross-platform test matrix (added)
 Run integration checks on actual Windows 10/11 x64 and supported Ubuntu LTS x64 targets. Record exact edition/release/build and outcome. Test Windows drive-letter volumes and Linux mount points/pseudo-filesystems. If dual boot uses one registered device record, reboot between OSes and verify that each heartbeat reports the currently running OS. Test Ethernet/LAN reachability from a lab PC, firewall rules, service startup after reboot, token revocation, and recovery after network/server outages. Mocks alone do not prove OS compatibility.

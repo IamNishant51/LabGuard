@@ -60,6 +60,10 @@ export default function DeviceDetailPage() {
   const [credMessage, setCredMessage] = useState("");
   const [credError, setCredError] = useState("");
   const [credBusy, setCredBusy] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  const [nameBusy, setNameBusy] = useState(false);
+  const [nameError, setNameError] = useState("");
   const requestId = useRef(0);
   const busy = useRef(false);
 
@@ -282,6 +286,26 @@ export default function DeviceDetailPage() {
     }
   }
 
+  async function saveDisplayName(event: React.FormEvent) {
+    event.preventDefault();
+    const trimmed = nameDraft.trim();
+    if (trimmed === "" || trimmed.length > 255) {
+      setNameError("Display name is required (1–255 characters).");
+      return;
+    }
+    setNameError("");
+    setNameBusy(true);
+    try {
+      const updated = await api.updateDevice(id, { display_name: trimmed });
+      setDevice(updated);
+      setEditingName(false);
+    } catch (err) {
+      setNameError(err instanceof Error ? err.message : "Could not update display name.");
+    } finally {
+      setNameBusy(false);
+    }
+  }
+
   async function copyToken() {
     if (token === null) return;
     try {
@@ -309,6 +333,52 @@ export default function DeviceDetailPage() {
         <dl className="kv">
           <dt>Hostname</dt>
           <dd className="mono"><strong>{device.hostname}</strong></dd>
+          <dt>Display name</dt>
+          <dd>
+            {editingName ? (
+              <form className="row-actions" onSubmit={(e) => void saveDisplayName(e)}>
+                <input
+                  type="text"
+                  aria-label="Display name"
+                  maxLength={255}
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                />
+                <button type="submit" className="primary" disabled={nameBusy}>
+                  {nameBusy ? "Saving…" : "Save"}
+                </button>
+                <button
+                  type="button"
+                  className="ghost"
+                  disabled={nameBusy}
+                  onClick={() => {
+                    setEditingName(false);
+                    setNameError("");
+                  }}
+                >
+                  Cancel
+                </button>
+                {nameError !== "" && <span role="alert" className="muted">{nameError}</span>}
+              </form>
+            ) : (
+              <span className="row-actions">
+                <span>{device.display_name ?? "—"}</span>
+                {auth.user !== null && canMutate(auth.user) && (
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => {
+                      setNameDraft(device.display_name ?? device.hostname);
+                      setNameError("");
+                      setEditingName(true);
+                    }}
+                  >
+                    Edit name
+                  </button>
+                )}
+              </span>
+            )}
+          </dd>
           <dt>Platform</dt>
           <dd>
             {device.platform ? <span className="platform-tag">{device.platform}</span> : "—"}

@@ -370,6 +370,12 @@ export const api = {
       signal,
     });
   },
+  presenceSweep(labId?: string, signal?: AbortSignal): Promise<PresenceSweepOut> {
+    return request<PresenceSweepOut>("POST", "/api/v1/alerts/presence-sweep", undefined, {
+      signal,
+      query: labId ? { lab_id: labId } : undefined,
+    });
+  },
   alertRules(
     params: { lab_id?: string; is_enabled?: boolean; page?: number; page_size?: number } = {},
     signal?: AbortSignal
@@ -516,6 +522,12 @@ export interface AlertOut {
   updated_at: string;
 }
 
+export interface PresenceSweepOut {
+  evaluated_devices: number;
+  opened: number;
+  resolved: number;
+}
+
 export interface IncidentOut {
   id: string;
   lab_id: string;
@@ -545,6 +557,7 @@ export interface AlertFilters {
   rule_id?: string;
   state?: string;
   severity?: string;
+  unattached?: boolean;
   page?: number;
   page_size?: number;
 }
@@ -555,6 +568,7 @@ export interface IncidentFilters {
   device_id?: string;
   state?: string;
   severity?: string;
+  unattached?: boolean;
   page?: number;
   page_size?: number;
 }

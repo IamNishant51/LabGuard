@@ -154,7 +154,7 @@ Errors: `401` unauthenticated; `404` `DEVICE_NOT_FOUND` for missing/invisible de
 - `POST /api/v1/devices/{device_id}/revoke-agent` — Implemented (M4)
 - `POST /api/v1/agent/heartbeat` — Implemented (M4)
 - `GET /api/v1/devices/{device_id}/metrics` — Implemented (M6: bounded history, keyset pagination, dashboard-only fields)
-- `GET /api/v1/alerts` — Implemented (M7.3: lab/device/rule/state/severity filters, offset pages newest-first, lab-masked)
+- `GET /api/v1/alerts` — Implemented (M7.3: lab/device/rule/state/severity/unattached filters, offset pages newest-first, lab-masked)
 - `GET /api/v1/alerts/{alert_id}` — Implemented (M7.3, lab-masked)
 - `POST /api/v1/alerts/{alert_id}/acknowledge` — Implemented (M7.3, operator+)
 - `POST /api/v1/alerts/{alert_id}/resolve` — Implemented (M7.3, operator+, manual stamp)

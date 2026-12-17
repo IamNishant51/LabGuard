@@ -158,6 +158,47 @@ def test_null_breaks_consecutive_sequence(client: TestClient, db: Session) -> No
     assert _alerts(client)["total"] == 1
 
 
+def test_disk_rule_triggers_and_recovers_from_volumes(client: TestClient, db: Session) -> None:
+    lab, _device, token = _setup_device(client, db)
+    _rule(
+        client,
+        lab["id"],
+        name="Volume full",
+        metric="disk",
+        threshold=80.0,
+        consecutive_samples=2,
+    )
+
+    def _vol_beat(c_pct: float, d_pct: float) -> dict:
+        return {
+            "headers": {"Authorization": f"Bearer {token}"},
+            "json": {
+                "metrics": {
+                    "cpu_percent": 15.0,
+                    "memory_percent": 40.0,
+                    "volumes": [
+                        {"label": "C:", "disk_percent": c_pct, "used_bytes": 100, "total_bytes": 200},
+                        {"label": "D:", "disk_percent": d_pct, "used_bytes": 100, "total_bytes": 200},
+                    ],
+                }
+            },
+        }
+
+    # Max volume (88.5%) breaches for 2 consecutive beats even with top-level disk_percent=None.
+    assert client.post("/api/v1/agent/heartbeat", **_vol_beat(45.0, 88.5)).status_code == 200
+    assert _alerts(client)["total"] == 0
+    assert client.post("/api/v1/agent/heartbeat", **_vol_beat(50.0, 91.0)).status_code == 200
+    alerts = _alerts(client)
+    assert alerts["total"] == 1
+    assert alerts["items"][0]["triggered_value"] == 91.0
+    assert alerts["items"][0]["state"] == "open"
+
+    # Dropping all volumes below threshold auto-resolves the alert.
+    assert client.post("/api/v1/agent/heartbeat", **_vol_beat(50.0, 60.0)).status_code == 200
+    assert _alerts(client, state="open")["total"] == 0
+    assert _alerts(client, state="resolved")["total"] == 1
+
+
 def test_non_violation_resets_sequence(client: TestClient, db: Session) -> None:
     lab, device, token = _setup_device(client, db)
     _rule(client, lab["id"])
@@ -429,3 +470,26 @@ def test_alert_bodies_carry_no_secrets(client: TestClient, db: Session) -> None:
         assert needle not in raw.lower()
     stored = db.scalars(select(Alert)).first()
     assert stored is not None and stored.triggered_value == 50.0
+
+
+def test_alerts_unattached_filter(client: TestClient, db: Session) -> None:
+    lab, _device, token = _setup_device(client, db)
+    _rule(client, lab["id"], name="High CPU", threshold=10.0, consecutive_samples=1)
+    assert client.post("/api/v1/agent/heartbeat", **_beat(token, cpu=50.0)).status_code == 200
+    all_alerts = _alerts(client)
+    assert all_alerts["total"] == 1
+    alert_id = all_alerts["items"][0]["id"]
+
+    # Attach to an open incident; unattached=true omits it while plain listing keeps it.
+    inc = client.post(
+        "/api/v1/incidents",
+        json={"lab_id": lab["id"], "title": "CPU spike", "severity": "warning", "alert_ids": [alert_id]},
+    )
+    assert inc.status_code == 201, inc.text
+    assert _alerts(client)["total"] == 1
+    assert client.get("/api/v1/alerts", params={"unattached": True}).json()["total"] == 0
+
+    # Resolving the incident frees the alert to attach to a future incident.
+    res = client.post(f"/api/v1/incidents/{inc.json()['id']}/resolve", json={})
+    assert res.status_code == 200, res.text
+    assert client.get("/api/v1/alerts", params={"unattached": True}).json()["total"] == 1

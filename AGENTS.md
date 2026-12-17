@@ -44,7 +44,7 @@ You are the senior engineer implementing LabGuard. Read the project docs before 
 - Redact secrets in logs and errors.
 
 ## UI quality
-Follow `docs/UI_UX.md`. Use TypeScript strict mode, semantic HTML, keyboard support, visible focus, clear loading/empty/error states, and responsive tables.
+Follow `docs/UI_UX.md` for console/internal application screens and `docs/DESIGN.md` (or `DESIGN.md`) for marketing and landing pages (Apple design system: alternating light/dark canvases, typography scale, `#0066cc` Action Blue, `#2997ff` links on dark tiles, pill CTAs, and zero decorative gradients). Use TypeScript strict mode, semantic HTML, keyboard support, visible focus, clear loading/empty/error states, and responsive tables.
 Avoid generic AI-dashboard decoration: gradients, blobs, glassmorphism, meaningless charts, and a card for every field. Use Lucide icons, not emoji. Operational data must come from the API or be visibly labelled demo data.
 
 ## Python/agent quality

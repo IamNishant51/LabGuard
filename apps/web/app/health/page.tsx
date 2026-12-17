@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { SkeletonDetail } from "../../components/Skeletons";
+import { API_BASE } from "../../lib/api";
 
 type Health = { status: string; server_time: string; version: string };
 type State =
@@ -9,14 +10,12 @@ type State =
   | { kind: "ok"; health: Health }
   | { kind: "error"; message: string };
 
-const apiBase = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
-
 export default function HealthPage() {
   const [state, setState] = useState<State>({ kind: "loading" });
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`${apiBase}/api/v1/health`)
+    fetch(`${API_BASE}/api/v1/health`)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json() as Promise<Health>;

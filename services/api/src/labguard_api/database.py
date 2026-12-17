@@ -9,10 +9,10 @@ from collections.abc import Iterator
 from dotenv import load_dotenv
 
 from sqlalchemy import create_engine, text
-
-load_dotenv()
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
+
+load_dotenv()
 
 _engine: Engine | None = None
 _SessionFactory: sessionmaker[Session] | None = None

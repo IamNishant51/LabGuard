@@ -8,10 +8,13 @@ import os
 from logging.config import fileConfig
 
 from alembic import context
+from dotenv import load_dotenv
 from sqlalchemy import engine_from_config, pool
 
 from labguard_api.db import Base
 import labguard_api.models  # noqa: F401 -- register table metadata on Base
+
+load_dotenv()
 
 config = context.config
 if config.config_file_name is not None:
