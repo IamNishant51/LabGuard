@@ -74,17 +74,20 @@ export function LandingNavAuth() {
             Overview
           </a>
           <a href="#telemetry" className="apple-mobile-dropdown-link">
-            Telemetry
+            What It Checks
           </a>
           <a href="#privacy" className="apple-mobile-dropdown-link">
-            Privacy Guarantee
+            Student Privacy
           </a>
           <a href="#alerts" className="apple-mobile-dropdown-link">
-            Alerts
+            How It Works
           </a>
           <a href="#specs" className="apple-mobile-dropdown-link">
-            Specifications
+            Supported PCs
           </a>
+          <Link href="/guide" className="apple-mobile-dropdown-link">
+            Staff Help Guide
+          </Link>
           <div className="apple-mobile-dropdown-divider" />
           {loaded && isLoggedIn ? (
             <Link
@@ -131,12 +134,12 @@ export function LandingHeroAuth() {
           Sign In to Console
         </Link>
       )}
-      <a href="#specs" className="apple-btn-secondary-pill">
-        Explore Architecture
+      <a href="#alerts" className="apple-btn-secondary-pill">
+        How It Works
       </a>
-      <a href="#privacy" className="apple-text-link">
-        Read Privacy Guarantee <span aria-hidden="true">→</span>
-      </a>
+      <Link href="/guide" className="apple-text-link">
+        Staff Help Guide <span aria-hidden="true">→</span>
+      </Link>
     </div>
   );
 }

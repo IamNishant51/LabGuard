@@ -20,10 +20,37 @@ import {
 
 const ROLES = ["admin", "staff", "viewer"] as const;
 const ROLE_LABEL: Record<string, string> = {
-  admin: "Admin",
-  staff: "Staff",
-  viewer: "Viewer",
+  admin: "Admin (Full control)",
+  staff: "Staff (Manage labs & PCs)",
+  viewer: "Viewer (Read-only)",
 };
+const AUDIT_ACTIONS = [
+  { value: "", label: "All activity" },
+  { value: "device.registered", label: "Computer added (device.registered)" },
+  { value: "device.enrollment_issued", label: "Setup key generated (device.enrollment_issued)" },
+  { value: "device.credential_revoked", label: "Setup key revoked (device.credential_revoked)" },
+  { value: "device.updated", label: "Computer edited (device.updated)" },
+  { value: "device.deactivated", label: "Computer disabled (device.deactivated)" },
+  { value: "device.reactivated", label: "Computer enabled (device.reactivated)" },
+  { value: "alert_rule.created", label: "Rule created (alert_rule.created)" },
+  { value: "alert_rule.updated", label: "Rule edited (alert_rule.updated)" },
+  { value: "alert_rule.enabled", label: "Rule enabled (alert_rule.enabled)" },
+  { value: "alert_rule.disabled", label: "Rule disabled (alert_rule.disabled)" },
+  { value: "alert.acknowledged", label: "Alert seen (alert.acknowledged)" },
+  { value: "alert.resolved", label: "Alert fixed (alert.resolved)" },
+  { value: "incident.created", label: "Ticket created (incident.created)" },
+  { value: "incident.updated", label: "Ticket edited (incident.updated)" },
+  { value: "incident.acknowledged", label: "Ticket seen (incident.acknowledged)" },
+  { value: "incident.resolved", label: "Ticket resolved (incident.resolved)" },
+  { value: "incident.alert_attached", label: "Alert attached (incident.alert_attached)" },
+  { value: "lab.created", label: "Lab created (lab.created)" },
+  { value: "lab.updated", label: "Lab updated (lab.updated)" },
+  { value: "lab_member.added", label: "Staff assigned to lab (lab_member.added)" },
+  { value: "lab_member.updated", label: "Lab role changed (lab_member.updated)" },
+  { value: "lab_member.removed", label: "Staff removed from lab (lab_member.removed)" },
+  { value: "user.created", label: "Account created (user.created)" },
+  { value: "user.updated", label: "Account updated (user.updated)" },
+] as const;
 const AUDIT_PAGE_SIZE = 25;
 
 function formatTime(value: string): string {
@@ -76,7 +103,6 @@ export default function AdminPage() {
   const [auditTotal, setAuditTotal] = useState(0);
   const [auditPage, setAuditPage] = useState(1);
   const [auditAction, setAuditAction] = useState("");
-  const [auditFilter, setAuditFilter] = useState("");
   const [auditError, setAuditError] = useState("");
 
   const loadUsers = useCallback(async (q = "", signal?: AbortSignal) => {
@@ -314,12 +340,11 @@ export default function AdminPage() {
   return (
     <div className="fade-in">
       <p className="crumb">
-        <Link href="/dashboard">Overview</Link> / Administration
+        <Link href="/dashboard">Overview</Link> / Admin &amp; Lab Setup
       </p>
-      <h1>Campus System Administration</h1>
+      <h1>Admin &amp; Lab Setup</h1>
       <p className="page-sub">
-        Staff directory, laboratory spaces, access privileges, and security audit log. Every administrative
-        change is irrevocably logged with user attribution.
+        Add staff logins, create computer labs, assign who can manage each lab, and review activity history.
       </p>
 
       {userError !== "" && (
@@ -328,7 +353,7 @@ export default function AdminPage() {
         </div>
       )}
 
-      <h2>Accounts ({usersTotal})</h2>
+      <h2>Staff Accounts ({usersTotal})</h2>
       <form className="filters" onSubmit={(e) => void createUser(e)}>
         <div className="field">
           <label htmlFor="new-email">Email</label>
@@ -519,7 +544,7 @@ export default function AdminPage() {
         </form>
       )}
 
-      <h2>Labs ({labs.length})</h2>
+      <h2>Computer Labs ({labs.length})</h2>
       <form className="filters" onSubmit={(e) => void createLab(e)}>
         <div className="field">
           <label htmlFor="lab-name">Lab name</label>
@@ -698,34 +723,31 @@ export default function AdminPage() {
         </div>
       )}
 
-      <h2>Audit log ({auditTotal})</h2>
+      <h2>Activity History ({auditTotal})</h2>
       {auditError !== "" && (
         <div className="box" role="alert">
           <p>{auditError}</p>
         </div>
       )}
-      <form
-        className="filters"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setAuditAction(auditFilter.trim());
-          setAuditPage(1);
-        }}
-      >
+      <div className="filters">
         <div className="field">
-          <label htmlFor="audit-action">Action (exact, blank = all)</label>
-          <input
+          <label htmlFor="audit-action">Filter by activity</label>
+          <select
             id="audit-action"
-            type="text"
-            placeholder="device.registered"
-            value={auditFilter}
-            onChange={(e) => setAuditFilter(e.target.value)}
-          />
+            value={auditAction}
+            onChange={(e) => {
+              setAuditAction(e.target.value);
+              setAuditPage(1);
+            }}
+          >
+            {AUDIT_ACTIONS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
         </div>
-        <button type="submit" className="ghost">
-          Filter
-        </button>
-      </form>
+      </div>
       <div className="table-wrap">
         <table className="grid">
           <thead>

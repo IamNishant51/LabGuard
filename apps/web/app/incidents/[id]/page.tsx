@@ -308,17 +308,17 @@ export default function IncidentDetailPage() {
       {mayMutate && (
         <div className="row-actions">
           {canAck && (
-            <button type="button" disabled={acting} onClick={() => void mutate("acknowledge")}>
-              Acknowledge
+            <button type="button" className="primary" disabled={acting} onClick={() => void mutate("acknowledge")}>
+              Mark as Seen (Acknowledge)
             </button>
           )}
           {active && (
-            <button type="button" disabled={acting} onClick={() => void openAttach()}>
-              Attach alert
+            <button type="button" className="ghost" disabled={acting} onClick={() => void openAttach()}>
+              Attach Alert
             </button>
           )}
-          <button type="button" disabled={acting} onClick={() => void openEdit()}>
-            Edit details
+          <button type="button" className="ghost" disabled={acting} onClick={() => void openEdit()}>
+            Edit Details
           </button>
         </div>
       )}
@@ -431,8 +431,8 @@ export default function IncidentDetailPage() {
             />
           </div>
           <div className="row-actions">
-            <button type="button" disabled={acting} onClick={() => void mutate("resolve")}>
-              Resolve incident
+            <button type="button" className="primary" disabled={acting} onClick={() => void mutate("resolve")}>
+              Close &amp; Resolve Ticket
             </button>
           </div>
         </div>

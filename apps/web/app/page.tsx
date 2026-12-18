@@ -55,16 +55,16 @@ export default function LandingPage() {
               Overview
             </a>
             <a href="#telemetry" className="apple-nav-link">
-              Telemetry
+              What It Checks
             </a>
             <a href="#privacy" className="apple-nav-link">
-              Privacy Guarantee
+              Student Privacy
             </a>
             <a href="#alerts" className="apple-nav-link">
-              Alerts
+              How It Works
             </a>
             <a href="#specs" className="apple-nav-link">
-              Specifications
+              Supported PCs
             </a>
           </nav>
 
@@ -77,12 +77,12 @@ export default function LandingPage() {
       <section id="overview" className="apple-tile apple-tile-light apple-hero-section">
         <div className="apple-tile-inner">
           <h1 className="apple-hero-display apple-hero-reveal">
-            <span>Fleet clarity.</span>
-            <span className="apple-hero-display-secondary">Total privacy.</span>
+            <span>Know every lab PC.</span>
+            <span className="apple-hero-display-secondary">Respect every student.</span>
           </h1>
           <p className="apple-lead apple-hero-reveal">
-            The collegiate workstation intelligence system. Sub-second telemetry
-            and capacity analytics with zero student surveillance.
+            Simple computer lab monitoring for colleges. Check which PCs are online,
+            spot slow CPU, RAM, or full disks early — with zero student spying.
           </p>
           <LandingHeroAuth />
 
@@ -219,23 +219,23 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* 3. Tile 2 (Dark Canvas #272729) - Telemetry */}
+      {/* 3. Tile 2 (Dark Canvas #272729) - What It Checks */}
       <section id="telemetry" className="apple-tile apple-tile-dark-1">
         <div className="apple-tile-inner">
           <h2 className="apple-display-lg">
-            Every heartbeat. Across every campus lab.
+            Every lab computer. Checked every 30 seconds.
           </h2>
           <p className="apple-lead apple-lead-muted">
-            Lightweight background agents stream periodic hardware heartbeats via
-            a cross-platform Python collector without inspecting user files or processes.
+            A tiny background helper checks only basic hardware health (CPU, memory,
+            and disk space) so lab staff can fix slow or offline PCs before class begins.
           </p>
           <div className="apple-cta-group">
             <Link href="/devices" className="apple-btn-primary">
-              View Workstations
+              Open Lab Computers
             </Link>
-            <a href="#specs" className="apple-text-link-on-dark">
-              Inspect Agent Protocol <span aria-hidden="true">→</span>
-            </a>
+            <Link href="/guide" className="apple-text-link-on-dark">
+              Read 3-Step Staff Guide <span aria-hidden="true">→</span>
+            </Link>
           </div>
 
           {/* Dark Showcase Frame with Product Shadow */}
@@ -319,11 +319,11 @@ export default function LandingPage() {
       <section id="privacy" className="apple-tile apple-tile-parchment">
         <div className="apple-tile-inner">
           <h2 className="apple-display-lg">
-            We monitor the machine. Never the student.
+            We check the computer. Never the student.
           </h2>
           <p className="apple-lead">
-            Collegiate computing spaces belong to students. LabGuard guarantees
-            complete privacy by mathematical and architectural design.
+            LabGuard only reads hardware health numbers. It cannot view screens,
+            keystrokes, student files, or browser history.
           </p>
 
           {/* Titanium Security Enclave Visual */}
@@ -401,36 +401,36 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* 5. Tile 4 (Dark Canvas 2: #2a2a2c) - Alert Automation */}
+      {/* 5. Tile 4 (Dark Canvas 2: #2a2a2c) - How It Works */}
       <section id="alerts" className="apple-tile apple-tile-dark-2">
         <div className="apple-tile-inner">
           <h2 className="apple-display-lg">
-            Alerts before students arrive for 9 AM lab.
+            Spot problems before the 9 AM lab starts.
           </h2>
           <p className="apple-lead apple-lead-muted">
-            Threshold-based anomaly evaluation detects dropped heartbeats, memory
-            thrashing, and disk saturation before class practicals begin.
+            Set simple rules once — like &ldquo;warn me if disk is over 90%&rdquo; or
+            &ldquo;warn me if a PC goes offline&rdquo; — and track fixes in one place.
           </p>
           <div className="apple-cta-group">
             <Link href="/alert-rules" className="apple-btn-primary">
-              Configure Alert Rules
+              Set Up Alert Rules
             </Link>
             <Link href="/incidents" className="apple-btn-secondary-pill-dark">
-              Explore Incident Command
+              View Problem Tickets
             </Link>
           </div>
 
-          {/* Incident Timeline Visual Frame */}
+          {/* 3-Step Workflow Frame */}
           <div className="apple-product-frame-dark apple-product-shadow">
             <div className="apple-mock-chrome-dark">
               <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                 <AlertTriangleIcon size={18} />
                 <span style={{ fontSize: "14px", fontWeight: 600, color: "#ffffff" }}>
-                  Automated Incident Pipeline
+                  How LabGuard Works in 3 Easy Steps
                 </span>
               </div>
               <span className="apple-mock-freq-badge">
-                Rule Engine Active
+                No Technical Setup Needed
               </span>
             </div>
 
@@ -438,40 +438,40 @@ export default function LandingPage() {
               <div className="apple-mock-pipeline-grid">
                 <div className="apple-mock-pipeline-card">
                   <div className="apple-mock-pipeline-step">
-                    1. Telemetry Ingestion
+                    Step 1 · Add Computer
                   </div>
                   <div className="apple-mock-pipeline-title">
-                    30s Periodic Beats
+                    Register Lab PC
                   </div>
                   <p className="apple-mock-telemetry-desc">
-                    Bounded HTTP retries with jitter recover from short LAN
-                    blips without unbounded local queues.
+                    Pick a lab room, type the PC&apos;s name, and click Generate Setup Key
+                    to get a ready-to-paste command.
                   </p>
                 </div>
 
                 <div className="apple-mock-pipeline-card">
                   <div className="apple-mock-pipeline-step">
-                    2. Anomaly Evaluation
+                    Step 2 · Automatic Checks
                   </div>
                   <div className="apple-mock-pipeline-title">
-                    Consecutive Samples
+                    Live Health &amp; Rules
                   </div>
                   <p className="apple-mock-telemetry-desc">
-                    Requires consecutive threshold breaches (1–10 samples) to
-                    prevent transient false alarms.
+                    The PC checks in every 30 seconds. Alerts only trigger when a limit
+                    is crossed multiple times in a row.
                   </p>
                 </div>
 
                 <div className="apple-mock-pipeline-card">
                   <div className="apple-mock-pipeline-step">
-                    3. Technician Resolution
+                    Step 3 · Fix &amp; Report
                   </div>
                   <div className="apple-mock-pipeline-title">
-                    One-Click Triage
+                    Track &amp; Export
                   </div>
                   <p className="apple-mock-telemetry-desc">
-                    Acknowledge alerts and link to university incident tickets
-                    seamlessly.
+                    Mark alerts as seen, group them into an incident ticket with fix notes,
+                    and download clean CSV reports for Excel.
                   </p>
                 </div>
               </div>

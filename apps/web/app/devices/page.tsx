@@ -230,10 +230,10 @@ export default function DevicesPage() {
 
   return (
     <div className="fade-in">
-      <h1>Campus Workstation Fleet</h1>
+      <h1>Lab Computers</h1>
       <p className="page-sub">
-        Every enrolled lab computer authorized for telemetry. Status is computed from the
-        server-recorded last heartbeat (online ≤120s, stale ≤600s).
+        All computers registered for monitoring. Status is based on each PC&apos;s last check-in
+        (Online within 2 min, Delayed 2–10 min, Offline over 10 min).
       </p>
 
       {state === "loading" && (
@@ -252,11 +252,12 @@ export default function DevicesPage() {
       {auth.user !== null && canMutate(auth.user) && (
         <details className="panel">
           <summary>
-            <strong>Register a device</strong>
+            <strong>+ Add a Lab Computer</strong>
           </summary>
           <p className="muted">
-            Register an approved lab PC, then issue its enrollment token on the
-            device page. Lab managers only; other accounts get a 403.
+            Step 1: Choose the lab and enter the computer&apos;s name (run <code>hostname</code> in
+            Command Prompt or Terminal to check it). Step 2: Open the computer from the list below
+            to get its setup command.
           </p>
           {regError !== "" && (
             <div className="box" role="alert">
@@ -268,7 +269,7 @@ export default function DevicesPage() {
               <p>
                 {regMessage}{" "}
                 {regCreatedId !== "" && (
-                  <Link href={`/devices/${regCreatedId}`}>Open device</Link>
+                  <Link href={`/devices/${regCreatedId}`}>Open computer &amp; get setup key →</Link>
                 )}
               </p>
             </div>
@@ -291,29 +292,30 @@ export default function DevicesPage() {
               </select>
             </div>
             <div className="field">
-              <label htmlFor="reg-hostname">Hostname</label>
+              <label htmlFor="reg-hostname">Computer Name (Hostname)</label>
               <input
                 id="reg-hostname"
                 type="text"
                 maxLength={255}
-                placeholder="lab-pc-01"
+                placeholder="lab1-pc-01"
                 value={regHostname}
                 onChange={(e) => setRegHostname(e.target.value)}
                 required
               />
             </div>
             <div className="field">
-              <label htmlFor="reg-display">Display name (optional)</label>
+              <label htmlFor="reg-display">Friendly Label (optional)</label>
               <input
                 id="reg-display"
                 type="text"
                 maxLength={255}
+                placeholder="Front Row Seat 1"
                 value={regDisplayName}
                 onChange={(e) => setRegDisplayName(e.target.value)}
               />
             </div>
             <button type="submit" className="primary" disabled={registering}>
-              {registering ? "Registering…" : "Register device"}
+              {registering ? "Adding…" : "Add Computer"}
             </button>
           </form>
         </details>
@@ -324,7 +326,7 @@ export default function DevicesPage() {
           <div className="summary-row" aria-label="Device status summary">
             <div className="summary-cell">
               <div className="count num">{inventoryTotal}</div>
-              <div className="label">Visible devices</div>
+              <div className="label">Total computers</div>
             </div>
             <div className="summary-cell cue-ok">
               <div className="count num">{counts.online}</div>
@@ -332,11 +334,11 @@ export default function DevicesPage() {
             </div>
             <div className="summary-cell cue-warn">
               <div className="count num">{counts.stale + counts.offline}</div>
-              <div className="label">Stale / offline</div>
+              <div className="label">Delayed / Offline</div>
             </div>
             <div className="summary-cell">
               <div className="count num">{counts.never_seen}</div>
-              <div className="label">Never seen</div>
+              <div className="label">Not connected</div>
             </div>
           </div>
           {inventoryTotal > INVENTORY_CAP && (
@@ -350,12 +352,12 @@ export default function DevicesPage() {
           <div className="filters">
             <div className="field">
               <span>
-                <label htmlFor="q">Search hostname</label>
+                <label htmlFor="q">Search computer</label>
               </span>
               <input
                 id="q"
                 type="text"
-                placeholder="e.g. lab-pc-01"
+                placeholder="e.g. lab1-pc-01"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -392,16 +394,16 @@ export default function DevicesPage() {
             </div>
             <div className="field">
               <span>
-                <label htmlFor="active">Active</label>
+                <label htmlFor="active">Account State</label>
               </span>
               <select
                 id="active"
                 value={activeFilter}
                 onChange={(e) => setActiveFilter(e.target.value as "" | "true" | "false")}
               >
-                <option value="">Active + inactive</option>
-                <option value="true">Active only</option>
-                <option value="false">Inactive only</option>
+                <option value="">Enabled &amp; disabled</option>
+                <option value="true">Enabled only</option>
+                <option value="false">Disabled only</option>
               </select>
             </div>
           </div>
@@ -422,11 +424,11 @@ export default function DevicesPage() {
               <table className="grid">
                 <thead>
                   <tr>
-                    <th scope="col">Hostname</th>
+                    <th scope="col">Computer</th>
                     <th scope="col">Lab</th>
-                    <th scope="col">Platform</th>
+                    <th scope="col">Operating System</th>
                     <th scope="col">Agent</th>
-                    <th scope="col">Last heartbeat</th>
+                    <th scope="col">Last check-in</th>
                     <th scope="col">Status</th>
                   </tr>
                 </thead>

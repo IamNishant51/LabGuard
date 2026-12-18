@@ -150,9 +150,9 @@ export default function IncidentsPage() {
 
   return (
     <div className="fade-in">
-      <h1>Campus Incident Management</h1>
+      <h1>Incidents (Problem Tickets)</h1>
       <p className="page-sub">
-        Operator-managed incident log grouping hardware breaches and offline lab events.
+        Group related alerts into a problem ticket to track what happened and record how it was fixed.
       </p>
 
       {state === "loading" && (
@@ -189,9 +189,11 @@ export default function IncidentsPage() {
           </div>
 
           {canMutate(auth.user) && (
-            <p>
-              <Link href="/incidents/new">Create incident</Link>
-            </p>
+            <div style={{ margin: "12px 0" }}>
+              <Link href="/incidents/new" className="btn-primary">
+                + Create New Ticket
+              </Link>
+            </div>
           )}
 
           <div className="filters">

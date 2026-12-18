@@ -168,10 +168,9 @@ export default function NewIncidentPage() {
       <p className="crumb">
         <Link href="/incidents">Incidents</Link> / New
       </p>
-      <h1>Create Lab Incident</h1>
+      <h1>Create Problem Ticket</h1>
       <p className="page-sub">
-        Group 1–100 alerts from a single lab. Only alerts your account may see
-        are listed.
+        Pick a lab, give the issue a clear title, and select 1 or more alerts to group together.
       </p>
 
       <form onSubmit={(e) => void submit(e)}>
@@ -248,7 +247,10 @@ export default function NewIncidentPage() {
             <p className="muted">Could not load alerts for this lab.</p>
           )}
           {labId !== "" && alertsState === "idle" && alerts.length === 0 && (
-            <p className="muted">No unattached alerts in this lab.</p>
+            <p className="muted">
+              No ungrouped alerts in this lab right now. Alerts appear here automatically when a
+              computer crosses a rule limit (<Link href="/alerts">view all alerts</Link>).
+            </p>
           )}
           {alertsState === "idle" &&
             alerts.map((a) => (

@@ -1,164 +1,72 @@
-# LabGuard User & Operations Guide
+# LabGuard Staff & Demo Guide
 
-LabGuard is a privacy-first, read-only computer lab and workstation fleet monitoring system engineered for college computer labs, engineering departments, and university IT administrators.
+This guide explains how to start, use, and demonstrate LabGuard in plain English — no technical background needed.
 
 ---
 
-## Quick Start (Run the Application)
+## 1. Starting LabGuard
 
-### 1. Start the API Backend
-From the repository root:
-```powershell
-cd services/api
-# Run migrations (creates SQLite tables if using local development)
-$env:DATABASE_URL="sqlite:///labguard.db"
-.venv\Scripts\alembic upgrade head
+### On Windows
+1. Open the `LabGuard-OpenCode-Starter` folder.
+2. Double-click **`start.bat`** (or run `.\start.ps1` in PowerShell).
+3. Your browser will open **`http://localhost:3000`**.
 
-# (Optional) Seed sample college labs and demo workstations
-.venv\Scripts\python seed_demo.py
-
-# Start FastAPI server
-.venv\Scripts\python -m uvicorn labguard_api.main:app --port 8000
+### On Ubuntu / Linux
+```bash
+chmod +x start.sh
+./start.sh
 ```
-* Backend API: `http://127.0.0.1:8000`
-* Interactive API Documentation (Swagger): `http://127.0.0.1:8000/docs`
-* API Health Check: `http://127.0.0.1:8000/api/v1/health`
+Then open **`http://localhost:3000`** in your browser.
 
-### 2. Start the Web Console
-In a second terminal window:
-```powershell
-cd apps/web
-npm run start
-# Alternatively, for live development: npm run dev
-```
-* Web Console: `http://localhost:3000`
+> **Demo Logins** (pre-loaded automatically):
+> - **Admin:** `admin@college.example` / `Password123!456`
+> - **Lab Staff:** `instructor@college.example` / `Password123!456`
+> - On the Sign-In page, just click **Fill form** and then **Sign In to Console**.
 
 ---
 
-## Pre-Configured Test Accounts
+## 2. Understanding Every Screen
 
-If you ran `seed_demo.py`, the following test credentials are ready to use:
+### Overview (`/dashboard`)
+Shows the big picture across all labs (or one lab selected from the dropdown):
+- **Online:** Checked in within the last 2 minutes.
+- **Delayed:** No check-in for 2–10 minutes (PC may be restarting or unplugged).
+- **Offline:** No check-in for over 10 minutes.
+- **Not connected:** Added to LabGuard, waiting for you to run its setup command.
+- **Recent Alerts & Recent Incidents:** Shows the exact computer name, rule name, reading, and time.
 
-| Role | Email | Password | Access Level |
-| :--- | :--- | :--- | :--- |
-| **Global Admin** | `admin@college.example` | `Password123!456` | Full system privileges: Staff accounts, labs, audit trail, devices, rules, alerts, incidents. |
-| **Lab Staff** | `instructor@college.example` | `Password123!456` | Lab manager permissions: Device enrollment, alert triage, incident response. |
+### Computers (`/devices`)
+- View all lab computers, search by name, or filter by lab/status.
+- **Add a new computer:** Click **+ Add a Lab Computer**, pick a lab, type the PC's name (run `hostname` in Command Prompt / Terminal to see it), and click **Add Computer**.
+- **Connect a real PC:** Click any computer in the list → click **Generate Setup Key** → copy the ready-to-paste **Windows** or **Ubuntu** command shown on screen → paste and run it on that PC. Live CPU, RAM, disk readings, and graphs appear within 30 seconds.
 
----
+### Alert Rules (`/alert-rules`)
+- Click **New rule**, then pick a **1-click quick template** (*High CPU > 85%*, *High RAM > 90%*, *Disk Full > 90%*, *PC Offline > 2 min*) or type your own limit.
+- **Checks in a row (1–10):** How many 30-second checks must cross the limit before raising an alert (use 2 or 3 to avoid false alarms).
 
-## Features & Testing Walkthrough
+### Alerts (`/alerts`)
+- Shows automatic warnings triggered by rules.
+- Click **Check for Offline PCs Now** to immediately check if any computer has stopped reporting.
+- Click any alert to **Mark as Seen (Acknowledge)** or **Mark as Fixed (Resolve)**.
 
-### 1. Apple-Inspired Product Landing Page (`/`)
-* **Gallery-Style Alternating Tiles**: Implements the photography-first Apple design system defined in `DESIGN-apple.md`:
-  * **Global Nav Bar (44px, Pure Black)**: Pinned top navigation with subtle links and utility Sign In button.
-  * **Frosted Sub-Nav (52px, Parchment @ 80%)**: Sticky glassmorphic bar with backdrop blur, category anchor links, and persistent Action Blue (`#0066cc`) pill CTA.
-  * **Hero Tile (Canvas White)**: High-impact display headline (`56px / 600`), negative letter tracking, Action Blue pill CTA, ghost secondary pill, and a museum-grade collegiate fleet console preview resting on the surface with the signature Apple drop-shadow (`box-shadow: rgba(0, 0, 0, 0.22) 3px 5px 30px 0`).
-  * **Real-time Telemetry Tile (Dark #272729)**: Showcases sub-second heartbeats, zero user overhead, and hardware metrics with Sky Link Blue (`#2997ff`) highlights.
-  * **Privacy Architecture Tile (Parchment #f5f5f7)**: 3-column utility card grid detailing zero surveillance guarantee, SHA-256 revocable per-device tokens, and FERPA compliance.
-  * **Autonomous Triage Tile (Dark #2a2a2c)**: Automated anomaly detection pipeline and incident workflow.
-  * **Engineering Specs Tile (Canvas White)**: 4-column spec grid covering Windows/Ubuntu support, FastAPI + SQLAlchemy 2 backend, and bounded ring buffer queuing.
-  * **Parchment Dense Footer (64px)**: 4-column scannable link directory with relaxed 2.41 line-height and institutional privacy fine-print.
+### Incidents (`/incidents`)
+- Problem tickets that group one or more alerts together.
+- Click **+ Create New Ticket**, select a lab and the alerts to group, give it a clear title, and later click **Close & Resolve Ticket** with notes explaining what fixed the problem.
 
-### 2. Fleet Overview & Operations Dashboard (`/dashboard`)
-* **Bento Grid Architecture**: Structured into modular, high-density Bento cards inspired by shadcn/ui and modern operations centers:
-  * **Fleet Operational Health (Hero Bento Tile)**: Primary fleet capacity card featuring total workstation count, live percentage reporting gauge, multi-segment proportional health track (Online / Stale / Offline / Unenrolled), and direct action button.
-  * **Incident Command (Bento Tile)**: Triage hub displaying active incident count, severity distribution, and pending alert counters with fast access to ticket creation.
-  * **Status Metric Tiles (4-Column Bento Row)**: Discrete KPI cards for Total Fleet, Online & Active (with pulsing emerald indicator), Delayed / Stale, and Offline Critical.
-  * **Recent Telemetry Alerts & Incidents Table**: High-density data grid with clean badges, monospace rule identifiers, and direct link to incident investigation.
-* **Lab Scoping**: Filter by specific labs (e.g. `Ada Lovelace Lab 301` or `Turing Computing Center`).
-* **Instant Sync**: Click **Sync Now** to immediately trigger an outbound refresh cycle with animated spinner.
+### Reports (`/reports`)
+- Filter incidents by lab, computer, status, or severity and click **Download Excel / CSV Report**. Opens cleanly in Microsoft Excel or Google Sheets.
 
-### 3. Workstations Fleet Console (`/devices`)
-* **Fleet Ledger**: Search workstations by hostname, filter by status, and view platform badges (`Windows 11`, `Ubuntu 22.04 LTS`).
-* **Workstation Detail (`/devices/[id]`)**:
-  * **Hardware Gauges**: Visual capacity progress bars for CPU load, RAM usage, and volume capacities (e.g., `C:\`, `D:\`).
-  * **Telemetry History**: Hand-rolled SVG line charts with range selection (`1h`, `6h`, `24h`, `7d`).
-  * **Agent Token Issuance**: Click **Issue enrollment token** to generate an opaque bearer secret. The raw token is presented once with a copy button; only its SHA-256 hash is saved.
-  * **Credential Revocation**: Click **Revoke agent credentials** to instantly invalidate all active agent credentials.
-  * **Deactivation**: Deactivate a decommissioned workstation to prevent further reporting.
-* **Registration**: Expand **Register a device** to add a new workstation record.
+### Admin & Lab Setup (`/admin`, Admin login only)
+- **Staff Accounts:** Add new staff logins, change roles (`Admin`, `Staff`, `Viewer`), reset passwords, or disable accounts.
+- **Computer Labs:** Create new labs and assign which staff members can access each lab.
+- **Activity History:** Filterable log of every change made by staff.
 
-### 3. Policy Alert Rules (`/alert-rules`)
-* Configure threshold alert rules for:
-  * `cpu` (% load)
-  * `memory` (% usage)
-  * `disk` (% capacity)
-  * `presence` (heartbeat absence in seconds)
-* Set **Consecutive Samples** requirement to eliminate transient spike noise.
-* Toggle rules active/inactive instantly.
-
-### 4. Policy Alerts (`/alerts` & `/alerts/[id]`)
-* View incoming breaches detected during heartbeat ingestion.
-* Inspect triggered value vs. threshold and device links.
-* **Acknowledge alert**: Signals operator awareness (`OPEN` → `ACKNOWLEDGED`).
-* **Resolve alert**: Concludes the alert (`ACKNOWLEDGED` → `RESOLVED`) with acting user attribution.
-
-### 5. Incident Tracking (`/incidents`)
-* Group related alerts into managed operational incidents.
-* **Detail & Editing (`/incidents/[id]`)**: Update title, description, or severity. Attach additional alerts from the same lab.
-* **Resolution**: Click **Resolve incident**, supply required resolution notes, and confirm.
-
-### 6. Sanitized CSV Reports (`/reports`)
-* Filter incidents by lab, device, status, or severity.
-* Watch the live match count badge update in real-time.
-* Click **⤓ Export Incidents (CSV)** to stream a sanitized CSV export. Formula-leading symbols (`=`, `+`, `-`, `@`, `|`, `%`) are escaped to prevent spreadsheet injection vulnerabilities.
-
-### 7. Campus Administration & Audit Trail (`/admin`)
-*(Global Administrator access required)*
-* **Staff Directory**: Provision faculty/staff accounts, assign global roles (`Admin`, `Staff`, `Viewer`), trigger session-revoking password resets, or deactivate accounts.
-* **Lab Spaces**: Create labs, update room locations, and assign staff memberships.
-* **Security Audit Log**: Complete immutable audit trail capturing actor, timestamp, action (`user.created`, `device.registered`, `incident.resolved`), and sanitized metadata.
+### Help Guide (`/guide`) & System Check (`/health`)
+- **Help Guide:** Built-in cheat sheet inside the app for quick reference during labs.
+- **System Check:** Confirms the backend server is running and reachable.
 
 ---
 
-## Streaming Real Telemetry with the Python Agent
-
-To stream telemetry from your local machine to the dashboard:
-
-1. In the Web Console (`/devices`), click **Register a device** and enter your computer's hostname.
-2. Open the newly registered workstation and click **Issue enrollment token**. Copy the token.
-3. In a terminal:
-```powershell
-$env:LABGUARD_API_BASE_URL="http://127.0.0.1:8000"
-$env:LABGUARD_AGENT_TOKEN="<PASTE_COPIED_TOKEN_HERE>"
-cd agent
-.venv\Scripts\python -m labguard_agent.main
-```
-The agent starts outbound metric collection using `psutil`, sending CPU %, RAM, and Disk volume capacities to the API every 30 seconds.
-
----
-
-## Quality & Security Architecture
-
-* **Strict Privacy Boundary**: The agent collects ONLY hostname, OS platform, CPU load %, RAM usage, disk volume sizes, and agent version. It NEVER collects keystrokes, screenshots, browser history, personal files, webcam/microphone data, or user accounts.
-* **Zero Remote Execution**: No remote shell, arbitrary command execution, or remote shutdown capabilities exist by design.
-* **Modern shadcn Light Design System**: Clean slate/zinc aesthetic, pure white cards on neutral canvas (`#f8fafc`), subtle micro-shadows, rounded pill badges, crisp Lucide SVG icons, and responsive Bento grids.
-* **Zero Dependencies UI**: Built entirely with native semantic HTML, strict TypeScript, and accessible CSS tokens—no external bloated CSS or component bundles required.
-* **WCAG Accessibility**: Full keyboard navigation, visible focus rings, tabular numbers, and full `prefers-reduced-motion` compliance.
-
----
-
-## Verification & Test Commands
-
-Run verification commands from the project root:
-
-```powershell
-# 1. API Backend Test Suite
-cd services/api
-$env:PYTHONPATH="."
-.venv\Scripts\pytest -q
-.venv\Scripts\ruff check .
-.venv\Scripts\mypy src
-
-# 2. Monitoring Agent Test Suite
-cd ../../agent
-.venv\Scripts\pytest -q
-..\services\api\.venv\Scripts\ruff check agent
-..\services\api\.venv\Scripts\mypy agent/src
-
-# 3. Web Console Verification
-cd ../apps/web
-npm run lint
-npm run typecheck
-npm run build
-```
+## 3. Privacy Promise (Safe for College Labs)
+LabGuard monitors **hardware health only** (computer name, OS, CPU %, RAM %, disk space, and check-in time).
+It **never** records keystrokes, screenshots, personal files, browser history, webcams, microphones, or student logins, and has **no remote control / shutdown** features.

@@ -27,7 +27,7 @@ export function deviceStatus(seenMs: number | null, nowMs: number): DeviceStatus
 
 export const STATUS_LABEL: Record<DeviceStatus, string> = {
   online: "Online",
-  stale: "Stale",
+  stale: "Delayed",
   offline: "Offline",
-  never_seen: "Never seen",
+  never_seen: "Not connected",
 };

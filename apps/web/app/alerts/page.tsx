@@ -172,7 +172,7 @@ export default function AlertsPage() {
     try {
       const res = await api.presenceSweep(labId || undefined);
       setSweepStatus(
-        `Presence sweep complete: ${res.evaluated_devices} evaluated, ${res.opened} opened, ${res.resolved} resolved.`
+        `Offline check finished: ${res.evaluated_devices} PCs checked, ${res.opened} new alerts, ${res.resolved} cleared.`
       );
       const ctrl = new AbortController();
       void load(ctrl.signal, ++requestId.current);
@@ -187,9 +187,9 @@ export default function AlertsPage() {
     <div className="fade-in">
       <div className="page-head">
         <div>
-          <h1>Policy Alerts</h1>
+          <h1>Alerts</h1>
           <p className="page-sub">
-            Hardware metric breaches and offline presence alerts detected across managed workstations.
+            Automatic warnings when a computer crosses a CPU, memory, disk, or offline limit.
           </p>
         </div>
         {canMutate(auth.user) && (
@@ -198,10 +198,10 @@ export default function AlertsPage() {
               type="button"
               className="ghost"
               disabled={sweepBusy || !canSweep}
-              title={canSweep ? undefined : "Select a lab to run a presence sweep."}
+              title={canSweep ? "Check if any computer stopped checking in" : "Choose a lab below first to check its computers."}
               onClick={() => void runSweep()}
             >
-              {sweepBusy ? "Sweeping…" : "Run presence sweep"}
+              {sweepBusy ? "Checking…" : "Check for Offline PCs Now"}
             </button>
           </div>
         )}

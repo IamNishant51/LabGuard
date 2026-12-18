@@ -60,45 +60,63 @@ export default function TopBar() {
     <header className="topbar">
       <div className="topbar-inner">
         <div className="brand-wrap">
-          <Link href="/dashboard" className="brand">
+          <Link href={user !== null ? "/dashboard" : "/"} className="brand">
             <span className="brand-title">LabGuard</span>
           </Link>
         </div>
         <nav aria-label="Primary">
-          <Link href="/dashboard" aria-current={pathname === "/dashboard" ? "page" : undefined}>
-            Dashboard
-          </Link>
-          <Link href="/devices" aria-current={pathname?.startsWith("/devices") ? "page" : undefined}>
-            Devices
-          </Link>
-          <Link href="/alerts" aria-current={pathname?.startsWith("/alerts") ? "page" : undefined}>
-            Alerts
-          </Link>
-          <Link href="/incidents" aria-current={pathname?.startsWith("/incidents") ? "page" : undefined}>
-            Incidents
-          </Link>
-          <Link href="/reports" aria-current={pathname?.startsWith("/reports") ? "page" : undefined}>
-            Reports
-          </Link>
-          <Link href="/alert-rules" className="nav-extra" aria-current={pathname?.startsWith("/alert-rules") ? "page" : undefined}>
-            Alert rules
-          </Link>
-          {user?.role === "admin" && (
-            <Link href="/admin" className="nav-extra" aria-current={pathname?.startsWith("/admin") ? "page" : undefined}>
-              Admin
-            </Link>
+          {user !== null ? (
+            <>
+              <Link href="/dashboard" aria-current={pathname === "/dashboard" ? "page" : undefined}>
+                Overview
+              </Link>
+              <Link href="/devices" aria-current={pathname?.startsWith("/devices") ? "page" : undefined}>
+                Computers
+              </Link>
+              <Link href="/alerts" aria-current={pathname?.startsWith("/alerts") ? "page" : undefined}>
+                Alerts
+              </Link>
+              <Link href="/incidents" aria-current={pathname?.startsWith("/incidents") ? "page" : undefined}>
+                Incidents
+              </Link>
+              <Link href="/reports" aria-current={pathname?.startsWith("/reports") ? "page" : undefined}>
+                Reports
+              </Link>
+              <Link href="/alert-rules" className="nav-extra" aria-current={pathname?.startsWith("/alert-rules") ? "page" : undefined}>
+                Alert Rules
+              </Link>
+              {user.role === "admin" && (
+                <Link href="/admin" className="nav-extra" aria-current={pathname?.startsWith("/admin") ? "page" : undefined}>
+                  Admin
+                </Link>
+              )}
+              <Link href="/health" className="nav-extra" aria-current={pathname === "/health" ? "page" : undefined}>
+                System Check
+              </Link>
+              <Link href="/guide" className="nav-extra" aria-current={pathname === "/guide" ? "page" : undefined}>
+                Help Guide
+              </Link>
+              <details className="more">
+                <summary>More</summary>
+                <div className="menu">
+                  <Link href="/alert-rules">Alert Rules</Link>
+                  {user.role === "admin" && <Link href="/admin">Admin</Link>}
+                  <Link href="/health">System Check</Link>
+                  <Link href="/guide">Help Guide</Link>
+                </div>
+              </details>
+            </>
+          ) : (
+            <>
+              <Link href="/">Home</Link>
+              <Link href="/health" aria-current={pathname === "/health" ? "page" : undefined}>
+                System Check
+              </Link>
+              <Link href="/guide" aria-current={pathname === "/guide" ? "page" : undefined}>
+                Help Guide
+              </Link>
+            </>
           )}
-          <Link href="/health" className="nav-extra" aria-current={pathname === "/health" ? "page" : undefined}>
-            API health
-          </Link>
-          <details className="more">
-            <summary>More</summary>
-            <div className="menu">
-              <Link href="/alert-rules">Alert rules</Link>
-              {user?.role === "admin" && <Link href="/admin">Admin</Link>}
-              <Link href="/health">API health</Link>
-            </div>
-          </details>
         </nav>
         <div className="topbar-user">
           {loaded && user !== null && (

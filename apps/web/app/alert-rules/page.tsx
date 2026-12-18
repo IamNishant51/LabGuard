@@ -76,6 +76,20 @@ interface RuleForm {
   isEnabled: boolean;
 }
 
+const METRIC_LABEL: Record<string, string> = {
+  cpu: "CPU Usage (%)",
+  memory: "Memory / RAM Usage (%)",
+  disk: "Disk Space Used (%)",
+  presence: "Offline / No Check-In (seconds)",
+};
+
+const QUICK_TEMPLATES = [
+  { label: "High CPU (> 85%)", name: "High CPU Usage (>85%)", metric: "cpu", thresholdText: "85", consecutiveText: "2", severity: "warning" },
+  { label: "High RAM (> 90%)", name: "High Memory Usage (>90%)", metric: "memory", thresholdText: "90", consecutiveText: "2", severity: "critical" },
+  { label: "Disk Full (> 90%)", name: "Disk Space Low (>90%)", metric: "disk", thresholdText: "90", consecutiveText: "1", severity: "warning" },
+  { label: "PC Offline (> 2 min)", name: "Computer Offline (>120s)", metric: "presence", thresholdText: "120", consecutiveText: "1", severity: "warning" },
+] as const;
+
 const EMPTY_FORM: RuleForm = {
   labId: "",
   deviceId: "",
@@ -231,7 +245,7 @@ export default function AlertRulesPage() {
     const map = new Map(devices.map((d) => [d.id, d.hostname]));
     for (const d of [...createDevices, ...editDevices]) map.set(d.id, d.hostname);
     return (id: string | null) => {
-      if (id === null) return "Whole lab";
+      if (id === null) return "All computers in lab";
       return map.get(id) ?? shortId(id);
     };
   }, [devices, createDevices, editDevices]);
@@ -382,9 +396,9 @@ export default function AlertRulesPage() {
 
   return (
     <div className="fade-in">
-      <h1>Workstation Alert Rules</h1>
+      <h1>Alert Rules</h1>
       <p className="page-sub">
-        Telemetry thresholds and offline presence detectors configured for campus computer labs.
+        Set automatic warning limits for CPU, memory, disk space, or offline computers.
       </p>
 
       {notice !== "" && (
@@ -420,7 +434,33 @@ export default function AlertRulesPage() {
 
           {showCreate && mutable && (
             <section className="panel" aria-label="Create alert rule">
-              <h2>Create rule</h2>
+              <h2>Create Alert Rule</h2>
+              <div style={{ marginBottom: "14px" }}>
+                <p className="muted" style={{ fontSize: "12.5px", margin: "0 0 8px" }}>
+                  Quick fill from a common rule (or enter custom values below):
+                </p>
+                <div className="row-actions">
+                  {QUICK_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.label}
+                      type="button"
+                      className="ghost"
+                      onClick={() =>
+                        setCreateForm((prev) => ({
+                          ...prev,
+                          name: tpl.name,
+                          metric: tpl.metric,
+                          thresholdText: tpl.thresholdText,
+                          consecutiveText: tpl.consecutiveText,
+                          severity: tpl.severity,
+                        }))
+                      }
+                    >
+                      {tpl.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <form onSubmit={(e) => void submitCreate(e)}>
                 {createError !== "" && (
                   <p className="error-text" role="alert">
@@ -450,14 +490,14 @@ export default function AlertRulesPage() {
                   </div>
                   <div className="field">
                     <span>
-                      <label htmlFor="create-device">Device scope</label>
+                      <label htmlFor="create-device">Applies to</label>
                     </span>
                     <select
                       id="create-device"
                       value={createForm.deviceId}
                       onChange={(e) => setField(setCreateForm, "deviceId", e.target.value)}
                     >
-                      <option value="">Whole lab</option>
+                      <option value="">All computers in this lab</option>
                       {createDevices.map((d) => (
                         <option key={d.id} value={d.id}>
                           {d.hostname}
@@ -467,19 +507,20 @@ export default function AlertRulesPage() {
                   </div>
                   <div className="field">
                     <span>
-                      <label htmlFor="create-name">Name (≤100 chars)</label>
+                      <label htmlFor="create-name">Rule Name (≤100 chars)</label>
                     </span>
                     <input
                       id="create-name"
                       type="text"
                       maxLength={MAX_RULE_NAME_LEN}
+                      placeholder="e.g. High CPU Warning"
                       value={createForm.name}
                       onChange={(e) => setField(setCreateForm, "name", e.target.value)}
                     />
                   </div>
                   <div className="field">
                     <span>
-                      <label htmlFor="create-metric">Metric</label>
+                      <label htmlFor="create-metric">What to check</label>
                     </span>
                     <select
                       id="create-metric"
@@ -493,7 +534,7 @@ export default function AlertRulesPage() {
                     >
                       {ALERT_METRICS.map((m) => (
                         <option key={m} value={m}>
-                          {m === "presence" ? "presence (heartbeat age, seconds)" : `${m} (%)`}
+                          {METRIC_LABEL[m] ?? m}
                         </option>
                       ))}
                     </select>
@@ -501,7 +542,7 @@ export default function AlertRulesPage() {
                   <div className="field">
                     <span>
                       <label htmlFor="create-threshold">
-                        Threshold{createForm.metric === "presence" ? " (seconds)" : " (percent)"}
+                        Alert when over{createForm.metric === "presence" ? " (seconds)" : " (%)"}
                       </label>
                     </span>
                     <input
@@ -514,7 +555,7 @@ export default function AlertRulesPage() {
                   </div>
                   <div className="field">
                     <span>
-                      <label htmlFor="create-consecutive">Consecutive samples (1–10)</label>
+                      <label htmlFor="create-consecutive">Checks in a row (1–10)</label>
                     </span>
                     <input
                       id="create-consecutive"

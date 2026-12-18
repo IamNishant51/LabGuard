@@ -187,12 +187,12 @@ export default function AlertDetailPage() {
         <div className="row-actions">
           {canAck && (
             <button type="button" className="primary" disabled={acting} onClick={() => void mutate("acknowledge")}>
-              {acting ? "Acknowledging…" : "Acknowledge alert"}
+              {acting ? "Saving…" : "Mark as Seen (Acknowledge)"}
             </button>
           )}
           {canResolve && (
             <button type="button" className="ghost" disabled={acting} onClick={() => void mutate("resolve")}>
-              {acting ? "Resolving…" : "Resolve alert"}
+              {acting ? "Saving…" : "Mark as Fixed (Resolve)"}
             </button>
           )}
         </div>
@@ -209,9 +209,9 @@ export default function AlertDetailPage() {
             ? `${rule.name} (${rule.metric} > ${rule.threshold}, ${rule.consecutive_samples} sample${rule.consecutive_samples === 1 ? "" : "s"})`
             : shortId(alert.rule_id)}
         </dd>
-        <dt>Device</dt>
+        <dt>Computer</dt>
         <dd>
-          <Link href={`/devices/${alert.device_id}`}>Open device</Link>
+          <Link href={`/devices/${alert.device_id}`}>Open computer details →</Link>
         </dd>
         <dt>Triggered value</dt>
         <dd className="num">{alert.triggered_value === null ? "—" : alert.triggered_value}</dd>

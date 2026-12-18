@@ -83,10 +83,9 @@ export default function ReportsPage() {
 
   return (
     <div className="fade-in">
-      <h1>Fleet Telemetry & Incident Reports</h1>
+      <h1>Download Lab Reports</h1>
       <p className="page-sub">
-        Export collegiate lab incident records as sanitized CSV (up to 5,000 rows).
-        Automated formula guards prevent spreadsheet injection.
+        Filter problem tickets below and download a spreadsheet file (CSV) ready for Excel or Google Sheets.
       </p>
 
       <div className="filters">
@@ -172,12 +171,11 @@ export default function ReportsPage() {
         </p>
         <p style={{ marginTop: "16px" }}>
           <a className="btn-primary" href={href} download="incidents.csv">
-            <span style={{ fontSize: "16px" }}>⤓</span> Export Incidents (CSV)
+            Download Excel / CSV Report
           </a>
         </p>
         <p className="muted" style={{ fontSize: "12.5px" }}>
-          Authenticated via session credentials. Included fields: incident ID, lab,
-          title, description, severity, status, alert count, responder timestamps, and resolution notes.
+          Includes: ticket ID, lab name, title, description, severity, status, alert count, timestamps, and fix notes.
         </p>
       </div>
     </div>

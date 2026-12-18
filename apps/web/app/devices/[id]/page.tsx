@@ -7,6 +7,7 @@ import TimeChart, { type ChartPoint } from "../../../components/TimeChart";
 import { useRequireAuth } from "../../../components/TopBar";
 import { SkeletonChart, SkeletonDetail, SkeletonText } from "../../../components/Skeletons";
 import {
+  API_BASE,
   ApiError,
   ageString,
   api,
@@ -306,20 +307,26 @@ export default function DeviceDetailPage() {
     }
   }
 
-  async function copyToken() {
-    if (token === null) return;
+  async function copyText(text: string, label: string) {
     try {
-      await navigator.clipboard.writeText(token.token);
-      setCredMessage("Token copied to the clipboard.");
+      await navigator.clipboard.writeText(text);
+      setCredMessage(`${label} copied to clipboard.`);
     } catch {
-      setCredError("Clipboard unavailable; select the token and copy it manually.");
+      setCredError("Clipboard unavailable; select and copy the text manually.");
     }
   }
+
+  const windowsCmd = token
+    ? `cd agent\n$env:LABGUARD_API_BASE_URL="${API_BASE}"\n$env:LABGUARD_AGENT_TOKEN="${token.token}"\n.venv\\Scripts\\python -m labguard_agent`
+    : "";
+  const ubuntuCmd = token
+    ? `cd agent\nexport LABGUARD_API_BASE_URL="${API_BASE}"\nexport LABGUARD_AGENT_TOKEN="${token.token}"\n.venv/bin/python -m labguard_agent`
+    : "";
 
   return (
     <div className="fade-in">
       <p className="crumb">
-        <Link href="/devices">Devices</Link> / <span className="mono">{device.hostname}</span>
+        <Link href="/devices">Computers</Link> / <span className="mono">{device.hostname}</span>
       </p>
       <h1>{device.display_name || device.hostname}</h1>
       <p className="page-sub">
@@ -331,9 +338,9 @@ export default function DeviceDetailPage() {
 
       <div className="panel">
         <dl className="kv">
-          <dt>Hostname</dt>
+          <dt>Computer Name</dt>
           <dd className="mono"><strong>{device.hostname}</strong></dd>
-          <dt>Display name</dt>
+          <dt>Friendly Label</dt>
           <dd>
             {editingName ? (
               <form className="row-actions" onSubmit={(e) => void saveDisplayName(e)}>
@@ -379,26 +386,25 @@ export default function DeviceDetailPage() {
               </span>
             )}
           </dd>
-          <dt>Platform</dt>
+          <dt>Operating System</dt>
           <dd>
             {device.platform ? <span className="platform-tag">{device.platform}</span> : "—"}
           </dd>
           <dt>Agent version</dt>
           <dd className="mono">{device.agent_version ?? "—"}</dd>
-          <dt>Last heartbeat</dt>
+          <dt>Last check-in</dt>
           <dd className="num">{ageString(parseServerTime(device.last_seen_at), nowMs)}</dd>
           <dt>Status</dt>
-          <dd>{STATUS_LABEL[status]} (server-recorded heartbeat age)</dd>
+          <dd>{STATUS_LABEL[status]} (based on last check-in time)</dd>
         </dl>
       </div>
 
       {auth.user !== null && canMutate(auth.user) && (
         <div className="panel">
-          <h2 className="mt0">Agent enrollment</h2>
+          <h2 className="mt0">Connect This Computer (Agent Setup)</h2>
           <p className="muted">
-            Issue a per-device bearer token and configure the agent with it.
-            The token is shown once here; only its hash is stored. Revocation
-            is the only lifecycle control. Lab managers only.
+            Generate a secret setup key and run the command below on this PC to start sending CPU,
+            memory, and disk readings every 30 seconds. Keys are shown only once for security.
           </p>
           {credError !== "" && (
             <div className="box" role="alert">
@@ -413,14 +419,41 @@ export default function DeviceDetailPage() {
           {token !== null && (
             <div className="box" role="status">
               <p>
-                <strong>Copy this token now — it will not be shown again.</strong>
+                <strong>Copy or run this now — the secret key will not be shown again.</strong>
               </p>
-              <p className="mono pre-wrap">{token.token}</p>
-              <div className="row-actions">
-                <button type="button" className="ghost" onClick={() => void copyToken()}>
-                  Copy token
+              <p className="mono pre-wrap" style={{ marginBottom: "8px" }}>{token.token}</p>
+              <div className="row-actions" style={{ marginBottom: "14px" }}>
+                <button type="button" className="ghost" onClick={() => void copyText(token.token, "Setup key")}>
+                  Copy Key Only
                 </button>
               </div>
+
+              <p style={{ margin: "0 0 6px" }}>
+                <strong>Windows (PowerShell)</strong> — paste inside the project folder on this PC:
+              </p>
+              <pre className="mono pre-wrap" style={{ background: "var(--inset)", padding: "10px", borderRadius: "6px", margin: "0 0 8px" }}>
+                {windowsCmd}
+              </pre>
+              <div className="row-actions" style={{ marginBottom: "14px" }}>
+                <button type="button" className="ghost" onClick={() => void copyText(windowsCmd, "Windows command")}>
+                  Copy Windows Command
+                </button>
+              </div>
+
+              <p style={{ margin: "0 0 6px" }}>
+                <strong>Ubuntu / Linux (Terminal)</strong> — paste inside the project folder on this PC:
+              </p>
+              <pre className="mono pre-wrap" style={{ background: "var(--inset)", padding: "10px", borderRadius: "6px", margin: "0 0 8px" }}>
+                {ubuntuCmd}
+              </pre>
+              <div className="row-actions">
+                <button type="button" className="ghost" onClick={() => void copyText(ubuntuCmd, "Ubuntu command")}>
+                  Copy Ubuntu Command
+                </button>
+              </div>
+              <p className="muted" style={{ fontSize: "12px", marginTop: "10px", marginBottom: 0 }}>
+                Running from another PC on the lab network? Replace <code>localhost</code> with this server&apos;s LAN IP address.
+              </p>
             </div>
           )}
           <div className="row-actions">
@@ -430,7 +463,7 @@ export default function DeviceDetailPage() {
               disabled={credBusy}
               onClick={() => void issueToken()}
             >
-              Issue enrollment token
+              Generate Setup Key
             </button>
             <button
               type="button"
@@ -438,7 +471,7 @@ export default function DeviceDetailPage() {
               disabled={credBusy}
               onClick={() => void revokeToken()}
             >
-              Revoke agent credentials
+              Disconnect / Reset Key
             </button>
             <button
               type="button"
@@ -446,16 +479,18 @@ export default function DeviceDetailPage() {
               disabled={credBusy}
               onClick={() => void toggleActive()}
             >
-              {device.is_active ? "Deactivate device" : "Reactivate device"}
+              {device.is_active ? "Disable computer" : "Enable computer"}
             </button>
           </div>
         </div>
       )}
 
-      <h2>Latest readings</h2>
+      <h2>Current Hardware Readings</h2>
       {latest === null ? (
         <div className="panel">
-          <p className="muted">No heartbeat samples recorded for this device yet.</p>
+          <p className="muted">
+            Waiting for first check-in. Click <strong>Generate Setup Key</strong> above and run the command on this computer.
+          </p>
         </div>
       ) : (
         <div className="panel">

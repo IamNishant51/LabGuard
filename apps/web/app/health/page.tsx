@@ -37,38 +37,36 @@ export default function HealthPage() {
 
   return (
     <div className="fade-in">
-      <h1>API Diagnostics & Gateway Health</h1>
+      <h1>System Connection Check</h1>
       <p className="page-sub">
-        Direct diagnostic ping to the campus LabGuard API backend.
+        Checks whether the LabGuard backend server is running and ready to accept data.
       </p>
       {state.kind === "loading" && <SkeletonDetail />}
       {state.kind === "ok" && (
         <div className="panel">
           <p>
             <span className="badge badge-online">
-              <span className="pulse-dot" /> Reachable
+              <span className="pulse-dot" /> Server Connected
             </span>
           </p>
           <dl className="kv">
-            <dt>Backend Status</dt>
+            <dt>Server Status</dt>
             <dd><strong>{state.health.status}</strong></dd>
-            <dt>Server Clock (UTC)</dt>
+            <dt>Server Time (UTC)</dt>
             <dd className="mono">{state.health.server_time}</dd>
-            <dt>API Version</dt>
+            <dt>Version</dt>
             <dd className="mono">{state.health.version}</dd>
           </dl>
         </div>
       )}
       {state.kind === "error" && (
         <div className="box" role="alert">
-          <p>API is not reachable.</p>
+          <p>Backend server is not reachable right now.</p>
           <p className="muted">
-            Expected when the backend is stopped. Start it with
-            `uvicorn labguard_api.main:app` in `services/api`, then retry. (
-            {state.message})
+            Run <code>start.bat</code> (Windows) or <code>./start.sh</code> (Ubuntu) in the project folder to start both the server and web console, then try again. ({state.message})
           </p>
           <button type="button" className="ghost" onClick={() => window.location.reload()}>
-            Retry Diagnostics
+            Check Again
           </button>
         </div>
       )}

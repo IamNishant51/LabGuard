@@ -3,7 +3,12 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { ApiError, api } from "../../lib/api";
-import { MonitorIcon } from "../../components/Icons";
+import { EyeIcon, EyeOffIcon, MonitorIcon } from "../../components/Icons";
+
+const DEMO_ACCOUNTS = [
+  { role: "Global Admin", email: "admin@college.example", password: "Password123!456" },
+  { role: "Lab Staff", email: "instructor@college.example", password: "Password123!456" },
+] as const;
 
 function LoginForm() {
   const router = useRouter();
@@ -12,9 +17,21 @@ function LoginForm() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [copiedKey, setCopiedKey] = useState("");
   const [fieldError, setFieldError] = useState("");
   const [serverError, setServerError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  async function copyText(key: string, value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey((prev) => (prev === key ? "" : prev)), 1500);
+    } catch {
+      setServerError("Clipboard unavailable; copy the credential text manually.");
+    }
+  }
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -85,15 +102,40 @@ function LoginForm() {
         </div>
         <div className="field">
           <label htmlFor="password">Password</label>
-          <input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            placeholder="••••••••••••"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
+          <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+            <input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="••••••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              style={{ width: "100%", paddingRight: "42px" }}
+              required
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+              title={showPassword ? "Hide password" : "Show password"}
+              style={{
+                position: "absolute",
+                right: "6px",
+                background: "transparent",
+                border: "none",
+                padding: "4px 6px",
+                minHeight: "28px",
+                color: "var(--muted)",
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              {showPassword ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
+            </button>
+          </div>
         </div>
         {fieldError && (
           <p className="error-text" role="alert">
@@ -121,6 +163,65 @@ function LoginForm() {
           LabGuard strictly logs hardware health and presence. Personal files, screens, and keystrokes are never monitored.
         </p>
       </form>
+
+      <div className="panel" style={{ marginTop: "16px" }}>
+        <h2 className="mt0" style={{ fontSize: "14px", marginBottom: "6px" }}>
+          Demo Test Credentials (Local Testing Only)
+        </h2>
+        <p className="muted" style={{ fontSize: "12px", marginTop: 0, marginBottom: "10px" }}>
+          Pre-seeded accounts from <code>seed_demo.py</code>. Do not leave default passwords active in production.
+        </p>
+        <div className="stack" style={{ gap: "10px" }}>
+          {DEMO_ACCOUNTS.map((acct) => (
+            <div
+              key={acct.email}
+              style={{
+                borderTop: "1px solid var(--border-subtle)",
+                paddingTop: "10px",
+                display: "flex",
+                flexDirection: "column",
+                gap: "6px",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                <strong style={{ fontSize: "13px" }}>{acct.role}</strong>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => {
+                    setEmail(acct.email);
+                    setPassword(acct.password);
+                    setFieldError("");
+                    setServerError("");
+                  }}
+                >
+                  Fill form
+                </button>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap", fontSize: "12.5px" }}>
+                <code className="mono">{acct.email}</code>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => void copyText(`${acct.email}-email`, acct.email)}
+                >
+                  {copiedKey === `${acct.email}-email` ? "Copied email" : "Copy email"}
+                </button>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap", fontSize: "12.5px" }}>
+                <code className="mono">{acct.password}</code>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => void copyText(`${acct.email}-pass`, acct.password)}
+                >
+                  {copiedKey === `${acct.email}-pass` ? "Copied password" : "Copy password"}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
