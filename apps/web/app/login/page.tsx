@@ -46,22 +46,21 @@ function LoginForm() {
     }
   }
 
-  async function onSubmit(event: React.FormEvent) {
-    event.preventDefault();
+  async function signIn(rawEmail: string, rawPassword: string) {
     setServerError("");
-    const cleanEmail = email.trim();
+    const cleanEmail = rawEmail.trim();
     if (!cleanEmail || !/^\S+@\S+\.\S+$/.test(cleanEmail)) {
       setFieldError("Enter a valid email address.");
       return;
     }
-    if (!password) {
+    if (!rawPassword) {
       setFieldError("Enter your password.");
       return;
     }
     setFieldError("");
     setBusy(true);
     try {
-      await api.login(cleanEmail, password);
+      await api.login(cleanEmail, rawPassword);
       // Password is never stored or logged; the session lives in an
       // HttpOnly cookie managed by the API. A 200 without a usable cookie
       // means the API sits on another hostname (SameSite=Lax drops it) —
@@ -86,6 +85,11 @@ function LoginForm() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function onSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    await signIn(email, password);
   }
 
   return (
@@ -177,7 +181,7 @@ function LoginForm() {
         </p>
       </form>
 
-      {SHOW_DEMO_ACCOUNTS && (
+      {SHOW_DEMO_ACCOUNTS && DEMO_ACCOUNTS.length > 0 && (
         <div className="panel" style={{ marginTop: "16px" }}>
         <h2 className="mt0" style={{ fontSize: "14px", marginBottom: "6px" }}>
           Demo Test Credentials (Local Testing Only)
@@ -199,18 +203,33 @@ function LoginForm() {
             >
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                 <strong style={{ fontSize: "13px" }}>{acct.role}</strong>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={() => {
-                    setEmail(acct.email);
-                    setPassword(acct.password);
-                    setFieldError("");
-                    setServerError("");
-                  }}
-                >
-                  Fill form
-                </button>
+                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="ghost"
+                    disabled={busy}
+                    onClick={() => {
+                      setEmail(acct.email);
+                      setPassword(acct.password);
+                      setFieldError("");
+                      setServerError("");
+                    }}
+                  >
+                    Fill form
+                  </button>
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => {
+                      setEmail(acct.email);
+                      setPassword(acct.password);
+                      void signIn(acct.email, acct.password);
+                    }}
+                  >
+                    {busy ? "Signing in…" : "Sign in"}
+                  </button>
+                </div>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap", fontSize: "12.5px" }}>
                 <code className="mono">{acct.email}</code>
