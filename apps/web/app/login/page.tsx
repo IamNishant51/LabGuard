@@ -5,10 +5,23 @@ import { Suspense, useState } from "react";
 import { ApiError, api } from "../../lib/api";
 import { EyeIcon, EyeOffIcon, MonitorIcon } from "../../components/Icons";
 
-const DEMO_ACCOUNTS = [
-  { role: "Global Admin", email: "admin@college.example", password: "Password123!456" },
-  { role: "Lab Staff", email: "instructor@college.example", password: "Password123!456" },
-] as const;
+const SHOW_DEMO_ACCOUNTS =
+  process.env.NODE_ENV !== "production" &&
+  process.env.NEXT_PUBLIC_DEMO_MODE === "1";
+const DEMO_ACCOUNTS = SHOW_DEMO_ACCOUNTS
+  ? [
+      {
+        role: "Global Admin",
+        email: process.env.NEXT_PUBLIC_DEMO_ADMIN_EMAIL ?? "",
+        password: process.env.NEXT_PUBLIC_DEMO_ADMIN_PASSWORD ?? "",
+      },
+      {
+        role: "Lab Staff",
+        email: process.env.NEXT_PUBLIC_DEMO_STAFF_EMAIL ?? "",
+        password: process.env.NEXT_PUBLIC_DEMO_STAFF_PASSWORD ?? "",
+      },
+    ].filter((account) => account.email !== "" && account.password !== "")
+  : [];
 
 function LoginForm() {
   const router = useRouter();
@@ -62,7 +75,7 @@ function LoginForm() {
         return;
       }
       setPassword("");
-      const target = next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+      const target = /^\/(?![/\\])/.test(next) ? next : "/dashboard";
       router.replace(target);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 429)) {
@@ -164,7 +177,8 @@ function LoginForm() {
         </p>
       </form>
 
-      <div className="panel" style={{ marginTop: "16px" }}>
+      {SHOW_DEMO_ACCOUNTS && (
+        <div className="panel" style={{ marginTop: "16px" }}>
         <h2 className="mt0" style={{ fontSize: "14px", marginBottom: "6px" }}>
           Demo Test Credentials (Local Testing Only)
         </h2>
@@ -221,7 +235,8 @@ function LoginForm() {
             </div>
           ))}
         </div>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

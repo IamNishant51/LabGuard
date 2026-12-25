@@ -7,6 +7,7 @@
  */
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
+const REQUEST_TIMEOUT_MS = 30_000;
 
 export interface UserOut {
   id: string;
@@ -201,15 +202,22 @@ async function request<T>(
 ): Promise<T> {
   let res: Response;
   try {
+    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const signal = options?.signal
+      ? AbortSignal.any([options.signal, timeout])
+      : timeout;
     res = await fetch(buildUrl(path, options?.query), {
       method,
       credentials: "include",
-      signal: options?.signal,
+      signal,
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
+    if (err instanceof DOMException && err.name === "TimeoutError") {
+      throw new ApiError("API_TIMEOUT", "The API request timed out. Try again.", 0);
+    }
     throw new ApiError(
       "API_UNREACHABLE",
       "The API is not reachable. Start the backend and reload.",

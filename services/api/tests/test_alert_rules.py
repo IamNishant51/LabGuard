@@ -101,6 +101,31 @@ def test_create_rule_validation(client: TestClient, db: Session) -> None:
     assert _audits(db, "alert_rule.created") == []
 
 
+def test_non_finite_alert_rule_thresholds_return_422(client: TestClient, db: Session) -> None:
+    _login_as(client, db, "admin@college.example", Role.ADMIN)
+    lab = _lab(client)
+    for value in ("NaN", "Infinity", "-Infinity"):
+        response = client.post(
+            "/api/v1/alert-rules",
+            content=(
+                f'{{"lab_id":"{lab["id"]}","name":"CPU hot","metric":"cpu",'
+                f'"threshold":{value},"consecutive_samples":3,"severity":"critical"}}'
+            ),
+            headers={"Content-Type": "application/json"},
+        )
+        assert response.status_code == 422, response.text
+
+    created_response = client.post("/api/v1/alert-rules", json=_rule_body(lab["id"]))
+    assert created_response.status_code == 201, created_response.text
+    for value in ("NaN", "Infinity", "-Infinity"):
+        response = client.patch(
+            f"/api/v1/alert-rules/{created_response.json()['id']}",
+            content=f'{{"threshold":{value}}}',
+            headers={"Content-Type": "application/json"},
+        )
+        assert response.status_code == 422, response.text
+
+
 def test_create_rule_device_lab_mismatch(client: TestClient, db: Session) -> None:
     _login_as(client, db, "admin@college.example", Role.ADMIN)
     lab_a = _lab(client, "Lab A")

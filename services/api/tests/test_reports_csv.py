@@ -62,6 +62,8 @@ def _rows(client: TestClient, **params) -> list[list[str]]:
     response = client.get("/api/v1/reports/incidents.csv", params=params)
     assert response.status_code == 200, response.text
     assert response.headers["content-type"].startswith("text/csv")
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
     assert "incidents.csv" in response.headers["content-disposition"]
     return list(csv.reader(io.StringIO(response.text)))
 

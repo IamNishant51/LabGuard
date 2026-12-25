@@ -130,6 +130,13 @@ def test_list_users_paginates_and_filters(client: TestClient, db: Session) -> No
     assert found["total"] == 1 and found["items"][0]["email"] == "staff1@college.example"
 
 
+def test_user_search_treats_like_wildcards_as_literals(client: TestClient, db: Session) -> None:
+    _admin(client, db)
+    _create(client, "staff1@college.example")
+    assert client.get("/api/v1/users", params={"q": "%"}).json()["total"] == 0
+    assert client.get("/api/v1/users", params={"q": "_"}).json()["total"] == 0
+
+
 def test_patch_updates_fields_and_audits_only_changes(client: TestClient, db: Session) -> None:
     _admin(client, db)
     created = _create(client)
@@ -166,6 +173,25 @@ def test_password_reset_revokes_existing_sessions(client: TestClient, db: Sessio
 
     fresh = TestClient(client.app)
     login(fresh, "staff@college.example", "brand-new-password-9")
+
+
+def test_null_password_patch_is_a_noop(client: TestClient, db: Session) -> None:
+    _admin(client, db)
+    created = _create(client)
+    other = TestClient(client.app)
+    login(other, "staff@college.example", "staff-password-123")
+    before_hash = db.get(User, uuid.UUID(created["id"])).password_hash
+
+    response = client.patch(f"/api/v1/users/{created['id']}", json={"password": None})
+
+    assert response.status_code == 200, response.text
+    assert db.get(User, uuid.UUID(created["id"])).password_hash == before_hash
+    session = db.scalars(
+        select(UserSession).where(UserSession.user_id == uuid.UUID(created["id"]))
+    ).one()
+    assert session.revoked_at is None
+    assert other.get("/api/v1/auth/me").status_code == 200
+    assert db.scalars(select(AuditLog).where(AuditLog.action == "user.updated")).all() == []
 
 
 def test_deactivated_user_cannot_log_in(client: TestClient, db: Session) -> None:

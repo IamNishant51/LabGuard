@@ -10,6 +10,8 @@ derives it from the bearer credential, so there is no ``LABGUARD_DEVICE_ID``.
 
 from __future__ import annotations
 
+import ipaddress
+import logging
 import os
 from dataclasses import dataclass
 from typing import Mapping
@@ -23,6 +25,7 @@ DEFAULT_INTERVAL_SECONDS = 30.0
 DEFAULT_TIMEOUT_SECONDS = 10.0
 DEFAULT_LOG_LEVEL = "INFO"
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+log = logging.getLogger(__name__)
 
 
 class ConfigError(ValueError):
@@ -82,6 +85,18 @@ def _validate_base_url(raw: str) -> str:
             "LABGUARD_API_BASE_URL must not embed credentials; "
             "the agent authenticates with LABGUARD_AGENT_TOKEN."
         )
+    if parts.scheme == "http":
+        host = parts.hostname or ""
+        try:
+            address = ipaddress.ip_address(host)
+            private_or_loopback = address.is_private or address.is_loopback
+        except ValueError:
+            private_or_loopback = host.lower() == "localhost"
+        if not private_or_loopback:
+            log.warning(
+                "LABGUARD_API_BASE_URL uses unencrypted HTTP for non-private host %s",
+                host,
+            )
     return value.rstrip("/")
 
 
@@ -106,13 +121,18 @@ def load_config(env: Mapping[str, str] | None = None) -> AgentConfig:
 
     base_url = _validate_base_url(source.get("LABGUARD_API_BASE_URL", ""))
 
-    token = (source.get("LABGUARD_AGENT_TOKEN") or "").strip()
+    token = source.get("LABGUARD_AGENT_TOKEN") or ""
     if not token:
         raise ConfigError(
             "LABGUARD_AGENT_TOKEN is required. Issue one with "
             "POST /api/v1/devices/{id}/enrollment-token (lab manager) "
             "and set it as an environment variable."
         )
+    if any(
+        character.isspace() or ord(character) < 32 or ord(character) == 127
+        for character in token
+    ):
+        raise ConfigError("LABGUARD_AGENT_TOKEN must not contain whitespace or control characters.")
 
     raw_interval = (source.get("LABGUARD_INTERVAL_SECONDS") or "").strip()
     interval = (

@@ -4,7 +4,7 @@ import json
 import uuid
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
 from labguard_api.audit import METADATA_KEYS
@@ -140,6 +140,34 @@ def _audits(db: Session, action: str) -> list[AuditLog]:
 
 
 # --- creation ---
+
+
+def test_create_incident_query_count_is_bounded(client: TestClient, db: Session) -> None:
+    lab = _setup_lab(client, db, slug="query", name="Query Lab")
+    alert_ids = _alert_ids(client, lab_id=lab["id"])
+
+    statements: list[str] = []
+    bind = db.get_bind()
+
+    def collect_sql(*args) -> None:
+        statements.append(args[2])
+
+    event.listen(bind, "before_cursor_execute", collect_sql)
+    try:
+        response = client.post(
+            "/api/v1/incidents",
+            json={
+                "lab_id": lab["id"],
+                "title": "Bounded incident",
+                "severity": "critical",
+                "alert_ids": alert_ids,
+            },
+        )
+    finally:
+        event.remove(bind, "before_cursor_execute", collect_sql)
+    assert response.status_code == 201, response.text
+    assert response.json()["alert_count"] == len(alert_ids)
+    assert len(statements) <= 25
 
 
 def test_create_from_one_alert(client: TestClient, db: Session) -> None:

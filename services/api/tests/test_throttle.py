@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from labguard_api.models import Role
+from labguard_api.routers import auth
 from labguard_api.throttle import (
     EXPORT_MAX_PER_USER,
     HEARTBEAT_MAX_PER_DEVICE,
@@ -64,3 +65,24 @@ def test_export_budget_then_429(client: TestClient, db: Session) -> None:
     assert flooded.json()["error"]["code"] == "RATE_LIMITED"
     reset_throttles()
     assert client.get("/api/v1/reports/incidents.csv").status_code == 200
+
+
+def test_expired_throttle_keys_are_evicted(monkeypatch) -> None:
+    now = 100.0
+    monkeypatch.setattr(auth.time, "monotonic", lambda: now)
+    auth.reset_login_attempts()
+    assert auth._login_allowed("old-ip") is True
+    assert "old-ip" in auth._attempts
+
+    monkeypatch.setattr("labguard_api.throttle.time.monotonic", lambda: now)
+    reset_throttles()
+    from labguard_api.throttle import _allowed, _buckets
+
+    assert _allowed("heartbeat", "old-device", 1, 60) is True
+    assert ("heartbeat", "old-device") in _buckets
+
+    now = 161.0
+    assert auth._login_allowed("new-ip") is True
+    assert "old-ip" not in auth._attempts
+    assert _allowed("heartbeat", "new-device", 1, 60) is True
+    assert ("heartbeat", "old-device") not in _buckets

@@ -66,19 +66,16 @@ export default function DeviceDetailPage() {
   const [nameBusy, setNameBusy] = useState(false);
   const [nameError, setNameError] = useState("");
   const requestId = useRef(0);
-  const busy = useRef(false);
+  const pollController = useRef<AbortController | null>(null);
 
   const load = useCallback(
     async (signal: AbortSignal, myId: number) => {
-      if (busy.current) return;
-      busy.current = true;
       try {
         const selected = RANGES.find((r) => r.key === range) ?? RANGES[2];
         const end = new Date(Date.now());
         const start = new Date(end.getTime() - selected.ms);
-        const [found, newest, first] = await Promise.all([
+        const [found, first] = await Promise.all([
           api.device(id, signal),
-          api.metrics(id, { limit: 1 }, signal),
           api.metrics(
             id,
             {
@@ -111,7 +108,7 @@ export default function DeviceDetailPage() {
         if (cursor !== null) cut = true;
         if (requestId.current !== myId || signal.aborted) return;
         setDevice(found);
-        setLatest(newest.items[0] ?? null);
+        setLatest(first.items[0] ?? null);
         const chronological = [...items].reverse();
         setHistory(chronological);
         setTruncated(cut);
@@ -133,28 +130,28 @@ export default function DeviceDetailPage() {
           kind: "error",
           message: err instanceof Error ? err.message : "Failed to load device.",
         });
-      } finally {
-        busy.current = false;
       }
     },
     [id, range]
   );
 
+  const runLoad = useCallback(() => {
+    pollController.current?.abort();
+    const controller = new AbortController();
+    pollController.current = controller;
+    void load(controller.signal, ++requestId.current);
+  }, [load]);
+
   useEffect(() => {
     if (auth.state !== "ok") return;
-    const controller = new AbortController();
-    const myId = ++requestId.current;
-    void load(controller.signal, myId);
-    const timer = setInterval(() => {
-      const ctrl = new AbortController();
-      void load(ctrl.signal, requestId.current);
-    }, REFRESH_MS);
+    runLoad();
+    const timer = setInterval(runLoad, REFRESH_MS);
     return () => {
       requestId.current += 1;
-      controller.abort();
+      pollController.current?.abort();
       clearInterval(timer);
     };
-  }, [auth.state, load]);
+  }, [auth.state, runLoad]);
 
   const cpuPoints = useMemo<ChartPoint[]>(
     () =>
@@ -317,7 +314,7 @@ export default function DeviceDetailPage() {
   }
 
   const windowsCmd = token
-    ? `cd agent\n$env:LABGUARD_API_BASE_URL="${API_BASE}"\n$env:LABGUARD_AGENT_TOKEN="${token.token}"\n.venv\\Scripts\\python -m labguard_agent`
+    ? `cd agent\n$env:LABGUARD_API_BASE_URL='${API_BASE.replaceAll("'", "''")}'\n$env:LABGUARD_AGENT_TOKEN='${token.token.replaceAll("'", "''")}'\n.venv\\Scripts\\python -m labguard_agent`
     : "";
   const ubuntuCmd = token
     ? `cd agent\nexport LABGUARD_API_BASE_URL="${API_BASE}"\nexport LABGUARD_AGENT_TOKEN="${token.token}"\n.venv/bin/python -m labguard_agent`

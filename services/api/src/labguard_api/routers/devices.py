@@ -264,7 +264,9 @@ def revoke_agent(
     )
     for credential in active:
         credential.revoked_at = now
+    if active:
         db.flush()
+    for credential in active:
         audit.record_audit(
             db,
             actor=user,

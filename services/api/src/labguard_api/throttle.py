@@ -14,15 +14,22 @@ HEARTBEAT_WINDOW_SECONDS = 60
 HEARTBEAT_MAX_PER_DEVICE = 120
 EXPORT_WINDOW_SECONDS = 60
 EXPORT_MAX_PER_USER = 30
+MAX_THROTTLE_KEYS = 10_000
 
 _buckets: dict[tuple[str, str], deque[float]] = defaultdict(deque)
 
 
 def _allowed(scope: str, key: str, limit: int, window: int) -> bool:
     now = time.monotonic()
-    queue = _buckets[(scope, key)]
-    while queue and queue[0] <= now - window:
-        queue.popleft()
+    for candidate, queue in list(_buckets.items()):
+        while queue and queue[0] <= now - window:
+            queue.popleft()
+        if not queue:
+            del _buckets[candidate]
+    bucket_key = (scope, key)
+    if bucket_key not in _buckets and len(_buckets) >= MAX_THROTTLE_KEYS:
+        return False
+    queue = _buckets[bucket_key]
     if len(queue) >= limit:
         return False
     queue.append(now)

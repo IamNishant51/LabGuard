@@ -15,6 +15,8 @@ from labguard_api.models import (
 from labguard_api.security import hash_password, new_device_token, hash_device_token
 
 def seed():
+    if os.environ.get("APP_ENV", "development").strip().lower() == "production":
+        raise RuntimeError("seed_demo.py is disabled when APP_ENV=production")
     SessionFactory = get_session_factory()
     db = SessionFactory()
     try:

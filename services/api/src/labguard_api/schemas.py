@@ -46,7 +46,9 @@ def normalize_email(value: str) -> str:
     return email
 
 
-def check_password_length(value: str) -> str:
+def check_password_length(value: str | None) -> str | None:
+    if value is None:
+        return None
     if len(value.encode("utf-8")) > BCRYPT_MAX_BYTES:
         raise ValueError(f"Password must be at most {BCRYPT_MAX_BYTES} bytes.")
     return value
@@ -301,7 +303,7 @@ def _short_text(value: str | None, label: str, limit: int = MAX_TEXT_LEN_32) -> 
 
 class HeartbeatVolumeIn(BaseModel):
     label: str = Field(min_length=1, max_length=MAX_VOLUME_LABEL_LEN)
-    disk_percent: float = Field(ge=0, le=100)
+    disk_percent: float = Field(ge=0, le=100, allow_inf_nan=False)
     used_bytes: int = Field(ge=0)
     total_bytes: int = Field(ge=0)
 
@@ -312,11 +314,11 @@ class HeartbeatVolumeIn(BaseModel):
 
 
 class HeartbeatMetricsIn(BaseModel):
-    cpu_percent: float = Field(ge=0, le=100)
-    memory_percent: float = Field(ge=0, le=100)
+    cpu_percent: float = Field(ge=0, le=100, allow_inf_nan=False)
+    memory_percent: float = Field(ge=0, le=100, allow_inf_nan=False)
     memory_used_bytes: int | None = Field(default=None, ge=0)
     memory_total_bytes: int | None = Field(default=None, ge=0)
-    disk_percent: float | None = Field(default=None, ge=0, le=100)
+    disk_percent: float | None = Field(default=None, ge=0, le=100, allow_inf_nan=False)
     disk_used_bytes: int | None = Field(default=None, ge=0)
     disk_total_bytes: int | None = Field(default=None, ge=0)
     volumes: list[HeartbeatVolumeIn] = Field(
@@ -332,7 +334,7 @@ class HeartbeatIn(BaseModel):
     send it keep working.
     """
 
-    hostname: str | None = None
+    hostname: str | None = Field(default=None, max_length=MAX_HOSTNAME_LEN)
     platform: str | None = Field(default=None, max_length=MAX_TEXT_LEN_32)
     agent_version: str | None = Field(default=None, max_length=MAX_TEXT_LEN_32)
     agent_timestamp: datetime | None = None
@@ -405,7 +407,7 @@ class AlertRuleIn(BaseModel):
     name: str = Field(min_length=1, max_length=MAX_RULE_NAME_LEN)
     metric: str
     operator: str = Field(default=AlertOperator.GT)
-    threshold: float
+    threshold: float = Field(allow_inf_nan=False)
     consecutive_samples: int = Field(default=1, ge=1, le=MAX_CONSECUTIVE_SAMPLES)
     severity: str = Field(default=Severity.WARNING)
     is_enabled: bool = True
@@ -464,7 +466,7 @@ class AlertRulePatch(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=MAX_RULE_NAME_LEN)
     device_id: uuid.UUID | None = None
-    threshold: float | None = None
+    threshold: float | None = Field(default=None, allow_inf_nan=False)
     consecutive_samples: int | None = Field(default=None, ge=1, le=MAX_CONSECUTIVE_SAMPLES)
     severity: str | None = None
     is_enabled: bool | None = None

@@ -20,10 +20,10 @@ graceful shutdown.
 from __future__ import annotations
 
 import logging
-import random
 import threading
 import time
 from dataclasses import dataclass
+from secrets import SystemRandom
 from typing import Callable
 
 import httpx
@@ -34,6 +34,7 @@ HEARTBEAT_PATH = "/api/v1/agent/heartbeat"
 MAX_ATTEMPTS = 4
 BASE_DELAY_SECONDS = 1.0
 MAX_DELAY_SECONDS = 30.0
+_SYSTEM_RANDOM = SystemRandom()
 
 
 class AuthError(RuntimeError):
@@ -88,7 +89,7 @@ class HeartbeatClient:
     ) -> None:
         self._max_attempts = max(1, max_attempts)
         self._sleep = sleep_fn
-        self._jitter = jitter_fn or (lambda cap: random.uniform(0, cap))
+        self._jitter = jitter_fn or (lambda cap: _SYSTEM_RANDOM.uniform(0, cap))
         # One bounded-lifetime client for all heartbeats; verify=True default.
         self._http = httpx.Client(
             base_url=base_url.rstrip("/"),

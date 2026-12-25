@@ -16,10 +16,6 @@ import { STATUS_LABEL, deviceStatus, type DeviceStatus } from "../../lib/status"
 import { canMutate, rowSpine } from "../../lib/lifecycle";
 
 const TABLE_PAGE_SIZE = 25;
-const INVENTORY_PAGE_SIZE = 100;
-/** Client-side status inventory is bounded; larger fleets need a server
- *  counts endpoint (documented in ADR-010). */
-const INVENTORY_CAP = 2000;
 const REFRESH_MS = 30_000;
 
 type StatusFilter = "all" | DeviceStatus;
@@ -42,6 +38,12 @@ export default function DevicesPage() {
   const [total, setTotal] = useState(0);
   const [inventory, setInventory] = useState<DeviceOut[]>([]);
   const [inventoryTotal, setInventoryTotal] = useState(0);
+  const [counts, setCounts] = useState<Record<DeviceStatus, number>>({
+    online: 0,
+    stale: 0,
+    offline: 0,
+    never_seen: 0,
+  });
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
   const [message, setMessage] = useState("");
@@ -57,7 +59,7 @@ export default function DevicesPage() {
   const [registering, setRegistering] = useState(false);
 
   const requestId = useRef(0);
-  const busy = useRef(false);
+  const pollController = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300);
@@ -75,11 +77,9 @@ export default function DevicesPage() {
 
   const load = useCallback(
     async (signal: AbortSignal, myId: number) => {
-      if (busy.current) return;
-      busy.current = true;
       void refreshKey; // registration trigger: a new value re-runs this load
       try {
-        const [labsPage, table] = await Promise.all([
+        const [labsPage, table, summary] = await Promise.all([
           api.labs(100, signal),
           api.devices(
             {
@@ -92,39 +92,20 @@ export default function DevicesPage() {
             },
             signal
           ),
+          api.summary(labId || undefined, signal),
         ]);
-        // Bounded inventory for presence counts (same lab/active scope).
-        const collected: DeviceOut[] = [];
-        let invTotal = 0;
-        let invPage = 1;
-        for (;;) {
-          const chunk = await api.devices(
-            {
-              lab_id: labId || undefined,
-              is_active:
-                activeFilter === "" ? undefined : activeFilter === "true",
-              page: invPage,
-              page_size: INVENTORY_PAGE_SIZE,
-            },
-            signal
-          );
-          invTotal = chunk.total;
-          collected.push(...chunk.items);
-          if (
-            collected.length >= chunk.total ||
-            collected.length >= INVENTORY_CAP ||
-            chunk.items.length === 0
-          ) {
-            break;
-          }
-          invPage += 1;
-        }
         if (requestId.current !== myId || signal.aborted) return;
         setLabs(labsPage.items);
         setRows(table.items);
         setTotal(table.total);
-        setInventory(collected.slice(0, INVENTORY_CAP));
-        setInventoryTotal(invTotal);
+        setInventory(table.items);
+        setInventoryTotal(summary.devices.total);
+        setCounts({
+          online: summary.devices.online,
+          stale: summary.devices.stale,
+          offline: summary.devices.offline,
+          never_seen: summary.devices.never_seen,
+        });
         setNowMs(Date.now());
         setState("ok");
       } catch (err) {
@@ -133,39 +114,28 @@ export default function DevicesPage() {
         if (err instanceof ApiError && err.unauthenticated) return; // auth gate redirects
         setMessage(err instanceof Error ? err.message : "Failed to load devices.");
         setState("error");
-      } finally {
-        busy.current = false;
       }
     },
     [labId, debouncedQuery, activeFilter, page, refreshKey]
   );
 
+  const runLoad = useCallback(() => {
+    pollController.current?.abort();
+    const controller = new AbortController();
+    pollController.current = controller;
+    void load(controller.signal, ++requestId.current);
+  }, [load]);
+
   useEffect(() => {
     if (auth.state !== "ok") return;
-    const controller = new AbortController();
-    const myId = ++requestId.current;
-    void load(controller.signal, myId);
-    const timer = setInterval(() => {
-      const ctrl = new AbortController();
-      void load(ctrl.signal, requestId.current);
-    }, REFRESH_MS);
+    runLoad();
+    const timer = setInterval(runLoad, REFRESH_MS);
     return () => {
       requestId.current += 1;
-      controller.abort();
+      pollController.current?.abort();
       clearInterval(timer);
     };
-  }, [auth.state, load]);
-
-  const counts = useMemo(() => {
-    const tally: Record<DeviceStatus, number> = {
-      online: 0,
-      stale: 0,
-      offline: 0,
-      never_seen: 0,
-    };
-    for (const device of inventory) tally[statusOf(device, nowMs)] += 1;
-    return tally;
-  }, [inventory, nowMs]);
+  }, [auth.state, runLoad]);
 
   const statusRows = useMemo(() => {
     if (statusFilter === "all") return null;
@@ -341,13 +311,9 @@ export default function DevicesPage() {
               <div className="label">Not connected</div>
             </div>
           </div>
-          {inventoryTotal > INVENTORY_CAP && (
-            <p className="muted">
-              Fleet exceeds the {INVENTORY_CAP}-device client inventory cap;
-              counts cover the first {INVENTORY_CAP} of {inventoryTotal}. A
-              server-side counts endpoint would remove this limit.
-            </p>
-          )}
+          <p className="muted">
+            Status counts come from the server summary endpoint and remain exact for the selected lab.
+          </p>
 
           <div className="filters">
             <div className="field">
@@ -410,8 +376,7 @@ export default function DevicesPage() {
 
           {statusFilter !== "all" && (
             <p className="muted">
-              Status filtering runs over the loaded inventory of{" "}
-              {inventory.length} devices; other filters stay server-side.
+              Status filtering runs over the currently loaded table page; other filters stay server-side.
             </p>
           )}
 

@@ -6,6 +6,38 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, api, type UserOut } from "../lib/api";
 import { LogOutIcon } from "./Icons";
 
+type AuthSnapshot = { user: UserOut | null; error: unknown | null };
+
+let authSnapshot: (AuthSnapshot & { checkedAt: number }) | null = null;
+let authRequest: Promise<AuthSnapshot> | null = null;
+const AUTH_CACHE_MS = 15_000;
+
+export function invalidateAuthSnapshot(): void {
+  authSnapshot = null;
+}
+
+async function getAuthSnapshot(): Promise<AuthSnapshot> {
+  if (authSnapshot !== null && Date.now() - authSnapshot.checkedAt < AUTH_CACHE_MS) {
+    return authSnapshot;
+  }
+  if (authRequest !== null) return authRequest;
+  authRequest = api
+    .me()
+    .then((user) => ({ user, error: null }))
+    .catch((err: unknown) => {
+      if (err instanceof ApiError && err.unauthenticated) return { user: null, error: null };
+      return { user: null, error: err };
+    })
+    .then((snapshot) => {
+      authSnapshot = { ...snapshot, checkedAt: Date.now() };
+      return snapshot;
+    })
+    .finally(() => {
+      authRequest = null;
+    });
+  return authRequest;
+}
+
 export default function TopBar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -18,19 +50,15 @@ export default function TopBar() {
       setLoaded(true);
       return;
     }
-    const controller = new AbortController();
-    api
-      .me(controller.signal)
-      .then((me) => {
-        setUser(me);
-        setLoaded(true);
-      })
-      .catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setUser(null);
-        setLoaded(true);
-      });
-    return () => controller.abort();
+    let active = true;
+    void getAuthSnapshot().then((snapshot) => {
+      if (!active) return;
+      setUser(snapshot.user);
+      setLoaded(true);
+    });
+    return () => {
+      active = false;
+    };
   }, [pathname]);
 
   const onLogout = useCallback(async () => {
@@ -39,6 +67,7 @@ export default function TopBar() {
     } catch {
       // Session already gone server-side; still leave the console.
     }
+    invalidateAuthSnapshot();
     setUser(null);
     router.push("/login");
   }, [router]);
@@ -152,24 +181,25 @@ export function useRequireAuth() {
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    const controller = new AbortController();
-    api
-      .me(controller.signal)
-      .then((me) => {
-        setUser(me);
-        setState("ok");
-      })
-      .catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (err instanceof ApiError && err.unauthenticated) {
-          setState("denied");
-        } else {
-          setState("error");
-          setMessage(err instanceof Error ? err.message : "Unknown error");
-        }
-      });
-    return () => controller.abort();
-  }, [router]);
+    let active = true;
+    void getAuthSnapshot().then((snapshot) => {
+      if (!active) return;
+      if (snapshot.error !== null) {
+        setState("error");
+        setMessage(snapshot.error instanceof Error ? snapshot.error.message : "Unknown error");
+        return;
+      }
+      if (snapshot.user === null) {
+        setState("denied");
+        return;
+      }
+      setUser(snapshot.user);
+      setState("ok");
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (state === "denied") router.replace("/login?next=" + encodeURIComponent(window.location.pathname));

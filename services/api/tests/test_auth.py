@@ -18,6 +18,8 @@ def test_login_sets_cookie_and_me(client: TestClient, db: Session) -> None:
     )
     assert response.status_code == 200, response.text
     assert SESSION_COOKIE in response.cookies
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
     assert "password" not in response.json()
 
     me = client.get("/api/v1/auth/me")

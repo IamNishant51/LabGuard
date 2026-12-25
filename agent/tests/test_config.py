@@ -1,5 +1,7 @@
 """Config validation tests: valid, missing, malformed, and secret-safe."""
 
+import logging
+
 import pytest
 
 from labguard_agent.config import (
@@ -59,6 +61,17 @@ def test_blank_token_rejected_without_echo() -> None:
     with pytest.raises(ConfigError) as excinfo:
         load_config(env)
     assert TOKEN not in str(excinfo.value)
+
+@pytest.mark.parametrize("token", ["abc def", "abc\tdef", "abc\ndef", "abc\x00def"])
+def test_token_whitespace_and_control_chars_rejected(token: str) -> None:
+    with pytest.raises(ConfigError, match="whitespace or control"):
+        load_config(dict(BASE, LABGUARD_AGENT_TOKEN=token))
+
+
+def test_public_http_target_logs_warning(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING, logger="labguard_agent.config"):
+        load_config(dict(BASE, LABGUARD_API_BASE_URL="http://example.com:8000"))
+    assert "unencrypted HTTP" in caplog.text
 
 
 @pytest.mark.parametrize(

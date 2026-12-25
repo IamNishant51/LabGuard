@@ -393,8 +393,8 @@ export default function LandingPage() {
                 style={{ margin: 0, color: "var(--apple-ink-muted-80)" }}
               >
                 Engineered specifically for university CIOs and lab administrators.
-                Immutable audit logs record every configuration update, role change,
-                and alert rule modification for campus oversight.
+                Auditable change history records configuration updates, role changes,
+                and alert rule modifications for campus oversight.
               </p>
             </div>
           </div>

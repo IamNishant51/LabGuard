@@ -70,12 +70,10 @@ export default function Home() {
   const [refreshing, setRefreshing] = useState(false);
 
   const requestId = useRef(0);
-  const busy = useRef(false);
+  const pollController = useRef<AbortController | null>(null);
 
   const load = useCallback(
     async (signal: AbortSignal, myId: number) => {
-      if (busy.current) return;
-      busy.current = true;
       setRefreshing(true);
       try {
         const lab = labId || undefined;
@@ -153,28 +151,29 @@ export default function Home() {
           });
         }
       } finally {
-        busy.current = false;
-        setRefreshing(false);
+        if (requestId.current === myId) setRefreshing(false);
       }
     },
     [labId]
   );
 
+  const runLoad = useCallback(() => {
+    pollController.current?.abort();
+    const controller = new AbortController();
+    pollController.current = controller;
+    void load(controller.signal, ++requestId.current);
+  }, [load]);
+
   useEffect(() => {
     if (auth.state !== "ok") return;
-    const controller = new AbortController();
-    const myId = ++requestId.current;
-    void load(controller.signal, myId);
-    const timer = setInterval(() => {
-      const ctrl = new AbortController();
-      void load(ctrl.signal, requestId.current);
-    }, REFRESH_MS);
+    runLoad();
+    const timer = setInterval(runLoad, REFRESH_MS);
     return () => {
       requestId.current += 1;
-      controller.abort();
+      pollController.current?.abort();
       clearInterval(timer);
     };
-  }, [auth.state, load]);
+  }, [auth.state, runLoad]);
 
   if (auth.state === "loading") {
     return (
@@ -194,8 +193,7 @@ export default function Home() {
     );
 
   const retry = () => {
-    const ctrl = new AbortController();
-    void load(ctrl.signal, ++requestId.current);
+    runLoad();
   };
 
   const totalDevices = presence?.total ?? 0;

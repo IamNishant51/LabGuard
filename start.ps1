@@ -37,8 +37,12 @@ if (-not (Test-Path (Join-Path $WebDir "node_modules"))) {
 Write-Host "[4/4] Launching API (port 8000) and Web Console (port 3000)..." -ForegroundColor Green
 Write-Host ""
 Write-Host "  Open in browser : http://localhost:3000" -ForegroundColor Yellow
-Write-Host "  Admin demo login: admin@college.example / Password123!456"
-Write-Host "  Staff demo login: instructor@college.example / Password123!456"
+if ($env:APP_ENV -eq "production") {
+    Write-Host "  Demo credentials are disabled in production."
+} else {
+    Write-Host "  Admin demo login: admin@college.example / Password123!456"
+    Write-Host "  Staff demo login: instructor@college.example / Password123!456"
+}
 Write-Host ""
 Write-Host "Close both opened terminal windows (or press Ctrl+C) to stop LabGuard." -ForegroundColor DarkGray
 

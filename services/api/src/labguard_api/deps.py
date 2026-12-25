@@ -65,7 +65,7 @@ def _active_session(db: Session, raw_token: str) -> UserSession | None:
     return session
 
 
-async def get_current_session(
+def get_current_session(
     db: Db,
     session_cookie: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
     authorization: Annotated[str | None, Header()] = None,
@@ -221,27 +221,7 @@ def get_visible_device(db: Db, user: CurrentUser, device_id: object) -> Device:
     return device
 
 
-def _active_credential(db: Session, raw_token: str) -> AgentCredential | None:
-    """Resolve a device bearer token to its credential row, or None.
-
-    Lookup is by SHA-256 hash (as with human sessions), so no secret
-    comparison — and no timing oracle over token validity — happens here.
-    """
-    credential = db.scalar(
-        select(AgentCredential).where(AgentCredential.token_hash == hash_device_token(raw_token))
-    )
-    if credential is None or credential.revoked_at is not None:
-        return None
-    if credential.expires_at is not None:
-        expires = credential.expires_at
-        if expires.tzinfo is None:
-            expires = expires.replace(tzinfo=timezone.utc)
-        if expires <= datetime.now(timezone.utc):
-            return None
-    return credential
-
-
-async def get_current_device(
+def get_current_device(
     db: Db,
     authorization: Annotated[str | None, Header()] = None,
 ) -> tuple[Device, AgentCredential]:
@@ -254,15 +234,26 @@ async def get_current_device(
     raw = _bearer_token(authorization)
     if not raw:
         raise device_unauthenticated()
-    credential = _active_credential(db, raw)
-    if credential is None:
+    row = db.execute(
+        select(Device, AgentCredential)
+        .join(AgentCredential, AgentCredential.device_id == Device.id)
+        .join(Lab, Lab.id == Device.lab_id)
+        .where(
+            AgentCredential.token_hash == hash_device_token(raw),
+            AgentCredential.revoked_at.is_(None),
+            Device.is_active.is_(True),
+            Lab.is_active.is_(True),
+        )
+    ).first()
+    if row is None:
         raise device_unauthenticated()
-    device = db.get(Device, credential.device_id)
-    if device is None or not device.is_active:
-        raise device_unauthenticated()
-    lab = db.get(Lab, device.lab_id)
-    if lab is None or not lab.is_active:
-        raise device_unauthenticated()
+    device, credential = row
+    if credential.expires_at is not None:
+        expires = credential.expires_at
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=timezone.utc)
+        if expires <= datetime.now(timezone.utc):
+            raise device_unauthenticated()
     return device, credential
 
 

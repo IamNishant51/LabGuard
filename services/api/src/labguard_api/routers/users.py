@@ -22,6 +22,7 @@ from labguard_api.database import get_db
 from labguard_api.deps import GlobalAdmin
 from labguard_api.errors import ApiError
 from labguard_api.models import User, UserSession
+from labguard_api.routers.devices import _escape_like
 from labguard_api.schemas import Page, UserIn, UserOut, UserPatch
 from labguard_api.security import hash_password
 
@@ -71,11 +72,11 @@ def list_users(
 ) -> Page:
     base = select(User)
     if q is not None and q.strip():
-        needle = f"%{q.strip().lower()}%"
+        needle = f"%{_escape_like(q.strip().lower())}%"
         base = base.where(
             or_(
-                func.lower(User.email).like(needle),
-                func.lower(User.display_name).like(needle),
+                func.lower(User.email).like(needle, escape="\\"),
+                func.lower(User.display_name).like(needle, escape="\\"),
             )
         )
     if is_active is not None:

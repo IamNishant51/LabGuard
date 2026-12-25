@@ -21,6 +21,8 @@ from labguard_api.errors import ApiError
 from labguard_api.models import Metric, MetricVolume
 from labguard_api.schemas import HeartbeatIn, HeartbeatOut
 from labguard_api.services.alert_evaluator import (
+    _active_alert_map,
+    _device_rules,
     evaluate_device_presence,
     evaluate_device_telemetry,
 )
@@ -78,7 +80,25 @@ def heartbeat(
     # row it was computed from. Reads are bounded (indexed rule lookup plus
     # at most MAX_CONSECUTIVE_SAMPLES metric rows per rule) and no audit
     # rows are written — heartbeats must not flood the log.
-    evaluate_device_telemetry(db, device, now)
-    evaluate_device_presence(db, device, now)
+    rules = _device_rules(
+        db,
+        device,
+        ("cpu", "memory", "disk", "presence"),
+    )
+    active_alerts = _active_alert_map(db, device.id, [rule.id for rule in rules])
+    evaluate_device_telemetry(
+        db,
+        device,
+        now,
+        rules=[rule for rule in rules if rule.metric != "presence"],
+        active_alerts=active_alerts,
+    )
+    evaluate_device_presence(
+        db,
+        device,
+        now,
+        rules=[rule for rule in rules if rule.metric == "presence"],
+        active_alerts=active_alerts,
+    )
     db.flush()
     return HeartbeatOut(accepted=True, server_time=now)

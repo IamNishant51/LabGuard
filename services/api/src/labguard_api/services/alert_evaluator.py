@@ -86,7 +86,8 @@ def consecutive_breach(
         count += 1
         if count >= required:
             newest = newest_first[0]
-            assert newest is not None and math.isfinite(newest)
+            if newest is None or not math.isfinite(newest):
+                raise RuntimeError("breach sequence returned a non-finite newest value")
             return True, newest
     return False, None
 
@@ -226,7 +227,11 @@ def _device_rules(db: Session, device: Device, metrics: tuple[str, ...]) -> list
 
 
 def evaluate_telemetry_rule(
-    db: Session, rule: AlertRule, device: Device, now: datetime
+    db: Session,
+    rule: AlertRule,
+    device: Device,
+    now: datetime,
+    active_alerts: dict[uuid.UUID, Alert] | None = None,
 ) -> Alert | None:
     """Evaluate one telemetry rule for one device; return the alert iff its
     state changed (opened or auto-resolved), else None."""
@@ -234,7 +239,11 @@ def evaluate_telemetry_rule(
     breached, triggered = consecutive_breach(
         values, rule.operator, rule.threshold, rule.consecutive_samples
     )
-    active = find_active_alert(db, rule.id, device.id)
+    active = (
+        find_active_alert(db, rule.id, device.id)
+        if active_alerts is None
+        else active_alerts.get(rule.id)
+    )
     if breached:
         if active is not None:
             return None  # sustained breach keeps the single OPEN alert
@@ -245,11 +254,19 @@ def evaluate_telemetry_rule(
 
 
 def evaluate_presence_rule(
-    db: Session, rule: AlertRule, device: Device, now: datetime
+    db: Session,
+    rule: AlertRule,
+    device: Device,
+    now: datetime,
+    active_alerts: dict[uuid.UUID, Alert] | None = None,
 ) -> Alert | None:
     """Evaluate one presence rule for one device (no sample window)."""
     breached, age = presence_breached(device.last_seen_at, rule.threshold, now)
-    active = find_active_alert(db, rule.id, device.id)
+    active = (
+        find_active_alert(db, rule.id, device.id)
+        if active_alerts is None
+        else active_alerts.get(rule.id)
+    )
     if breached:
         if active is not None:
             return None
@@ -259,35 +276,66 @@ def evaluate_presence_rule(
     return None
 
 
-def evaluate_device_telemetry(db: Session, device: Device, now: datetime) -> list[Alert]:
-    """Evaluate every enabled telemetry rule watching this device.
+def _active_alert_map(
+    db: Session, device_id: uuid.UUID, rule_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, Alert]:
+    if not rule_ids:
+        return {}
+    alerts = db.scalars(
+        select(Alert).where(
+            Alert.device_id == device_id,
+            Alert.rule_id.in_(rule_ids),
+            Alert.state.in_(AlertState.ACTIVE),
+        )
+    )
+    return {alert.rule_id: alert for alert in alerts}
 
-    Called from the heartbeat path after the metric row is flushed, inside
-    the same transaction: alert state commits exactly when the telemetry
-    it was computed from commits. Reads are bounded (indexed rule lookup
-    plus <= 10 metric rows per rule); no audit rows are written.
-    """
+
+def evaluate_device_telemetry(
+    db: Session,
+    device: Device,
+    now: datetime,
+    rules: list[AlertRule] | None = None,
+    active_alerts: dict[uuid.UUID, Alert] | None = None,
+) -> list[Alert]:
+    """Evaluate every enabled telemetry rule watching this device."""
     if not device.is_active:
         return []
+    selected_rules = rules if rules is not None else _device_rules(
+        db, device, (AlertMetric.CPU, AlertMetric.MEMORY, AlertMetric.DISK)
+    )
+    selected_alerts = (
+        _active_alert_map(db, device.id, [rule.id for rule in selected_rules])
+        if active_alerts is None
+        else active_alerts
+    )
     changed: list[Alert] = []
-    for rule in _device_rules(db, device, (AlertMetric.CPU, AlertMetric.MEMORY, AlertMetric.DISK)):
-        alert = evaluate_telemetry_rule(db, rule, device, now)
+    for rule in selected_rules:
+        alert = evaluate_telemetry_rule(db, rule, device, now, selected_alerts)
         if alert is not None:
             changed.append(alert)
     return changed
 
 
-def evaluate_device_presence(db: Session, device: Device, now: datetime) -> list[Alert]:
-    """Evaluate every enabled presence rule watching this device.
-
-    Called from the heartbeat path (recovers presence alerts the moment a
-    device reports) and reused by the presence sweep below.
-    """
+def evaluate_device_presence(
+    db: Session,
+    device: Device,
+    now: datetime,
+    rules: list[AlertRule] | None = None,
+    active_alerts: dict[uuid.UUID, Alert] | None = None,
+) -> list[Alert]:
+    """Evaluate every enabled presence rule watching this device."""
     if not device.is_active:
         return []
+    selected_rules = rules if rules is not None else _device_rules(db, device, (AlertMetric.PRESENCE,))
+    selected_alerts = (
+        _active_alert_map(db, device.id, [rule.id for rule in selected_rules])
+        if active_alerts is None
+        else active_alerts
+    )
     changed: list[Alert] = []
-    for rule in _device_rules(db, device, (AlertMetric.PRESENCE,)):
-        alert = evaluate_presence_rule(db, rule, device, now)
+    for rule in selected_rules:
+        alert = evaluate_presence_rule(db, rule, device, now, selected_alerts)
         if alert is not None:
             changed.append(alert)
     return changed
@@ -317,9 +365,53 @@ def sweep_presence(
     if lab_id is not None:
         devices_stmt = devices_stmt.where(Device.lab_id == lab_id)
     devices = list(db.scalars(devices_stmt))[:limit]
+    if not devices:
+        return {"evaluated_devices": 0, "opened": 0, "resolved": 0}
+
+    device_ids = [device.id for device in devices]
+    lab_ids = {device.lab_id for device in devices}
+    rules = list(
+        db.scalars(
+            select(AlertRule).where(
+                AlertRule.lab_id.in_(lab_ids),
+                AlertRule.is_enabled.is_(True),
+                AlertRule.metric == AlertMetric.PRESENCE,
+                or_(
+                    AlertRule.device_id.is_(None),
+                    AlertRule.device_id.in_(device_ids),
+                ),
+            )
+        )
+    )
+    rules_by_device: dict[uuid.UUID, list[AlertRule]] = {device_id: [] for device_id in device_ids}
+    for rule in rules:
+        targets = device_ids if rule.device_id is None else [rule.device_id]
+        for device_id in targets:
+            if device_id in rules_by_device:
+                rules_by_device[device_id].append(rule)
+
+    active_alerts = list(
+        db.scalars(
+            select(Alert).where(
+                Alert.device_id.in_(device_ids),
+                Alert.rule_id.in_([rule.id for rule in rules]),
+                Alert.state.in_(AlertState.ACTIVE),
+            )
+        )
+    )
+    active_by_device: dict[uuid.UUID, dict[uuid.UUID, Alert]] = {device_id: {} for device_id in device_ids}
+    for alert in active_alerts:
+        active_by_device[alert.device_id][alert.rule_id] = alert
+
     opened = resolved = 0
     for device in devices:
-        for alert in evaluate_device_presence(db, device, now):
+        for alert in evaluate_device_presence(
+            db,
+            device,
+            now,
+            rules=rules_by_device[device.id],
+            active_alerts=active_by_device[device.id],
+        ):
             if alert.state == AlertState.OPEN:
                 opened += 1
             else:

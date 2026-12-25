@@ -17,7 +17,9 @@ Implementation must define exact names and validate them. Expected categories: d
 8. Register test device, run agent, verify telemetry.
 9. Run tests, lint, typecheck, and build.
 
-Protect or disable interactive API docs in production as appropriate.
+Protect or disable interactive API docs in production as appropriate. Set `APP_ENV=production` to disable `/docs`, `/redoc`, and `/openapi.json`.
+API request bodies are capped at 256 KiB; configure the reverse proxy with the same or lower limit (for example, Nginx `client_max_body_size 256k`) so oversized requests are rejected before reaching the API.
+Demo seed data and demo credentials are development-only. `seed_demo.py` refuses to run with `APP_ENV=production`; rotate or remove any default credentials before a real deployment. The login page only renders demo shortcuts when `NEXT_PUBLIC_DEMO_MODE=1` and the four `NEXT_PUBLIC_DEMO_*_EMAIL/PASSWORD` values are explicitly supplied; do not set them for production builds.
 
 ## CORS deployment requirements (M6)
 

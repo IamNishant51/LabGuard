@@ -412,7 +412,9 @@ export default function AdminPage() {
         onSubmit={(e) => {
           e.preventDefault();
           setUserFilter(userQuery.trim());
-          void loadUsers(userQuery.trim());
+          void loadUsers(userQuery.trim()).catch((err) => {
+            setUserError(errorText(err, "Could not load accounts."));
+          });
         }}
       >
         <div className="field">
@@ -434,7 +436,9 @@ export default function AdminPage() {
             onClick={() => {
               setUserQuery("");
               setUserFilter("");
-              void loadUsers();
+              void loadUsers().catch((err) => {
+                setUserError(errorText(err, "Could not load accounts."));
+              });
             }}
           >
             Clear

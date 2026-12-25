@@ -26,8 +26,12 @@ if [ ! -d "$WEB_DIR/node_modules" ]; then
 fi
 
 echo "[4/4] Launching API (http://127.0.0.1:8000) and Web Console (http://localhost:3000)..."
-echo "  Admin demo login: admin@college.example / Password123!456"
-echo "  Staff demo login: instructor@college.example / Password123!456"
+if [ "${APP_ENV:-development}" = "production" ]; then
+  echo "  Demo credentials are disabled in production."
+else
+  echo "  Admin demo login: admin@college.example / Password123!456"
+  echo "  Staff demo login: instructor@college.example / Password123!456"
+fi
 echo "Press Ctrl+C to stop both services."
 
 (cd "$API_DIR" && "$API_PY" -m uvicorn labguard_api.main:app --host 127.0.0.1 --port 8000) &

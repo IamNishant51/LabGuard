@@ -142,21 +142,21 @@ def _alert_counts(db: Session, incidents: list[Incident]) -> dict[uuid.UUID, int
     return {row[0]: row[1] for row in rows}
 
 
-def _other_active_link(db: Session, alert_id: uuid.UUID, exclude: uuid.UUID) -> bool:
-    """Whether the alert is attached to another open/acknowledged incident."""
-    return (
-        db.scalar(
-            select(IncidentAlert.id)
-            .join(Incident, Incident.id == IncidentAlert.incident_id)
-            .where(
-                IncidentAlert.alert_id == alert_id,
-                IncidentAlert.incident_id != exclude,
-                Incident.state.in_(AlertState.ACTIVE),
-            )
-            .limit(1)
+def _other_active_links(
+    db: Session, alert_ids: list[uuid.UUID], exclude: uuid.UUID
+) -> set[uuid.UUID]:
+    if not alert_ids:
+        return set()
+    rows = db.scalars(
+        select(IncidentAlert.alert_id)
+        .join(Incident, Incident.id == IncidentAlert.incident_id)
+        .where(
+            IncidentAlert.alert_id.in_(alert_ids),
+            IncidentAlert.incident_id != exclude,
+            Incident.state.in_(AlertState.ACTIVE),
         )
-        is not None
     )
+    return set(rows)
 
 
 def _link(db: Session, incident: Incident, alert: Alert) -> None:
@@ -173,9 +173,11 @@ def _resolve_alerts(db: Session, lab_id: uuid.UUID, alert_ids: list[uuid.UUID]) 
     """Load same-lab alerts or 404 (cross-lab reads as missing, never empty)."""
     if len(set(alert_ids)) != len(alert_ids):
         raise already_attached()
+    loaded = list(db.scalars(select(Alert).where(Alert.id.in_(alert_ids))))
+    by_id = {alert.id: alert for alert in loaded}
     alerts: list[Alert] = []
     for alert_id in alert_ids:
-        alert = db.get(Alert, alert_id)
+        alert = by_id.get(alert_id)
         if alert is None or alert.lab_id != lab_id:
             raise alert_not_found()
         alerts.append(alert)
@@ -190,9 +192,8 @@ def create_incident(
 ) -> IncidentDetailOut:
     lab = require_lab_operator(db, user, payload.lab_id)
     alerts = _resolve_alerts(db, lab.id, payload.alert_ids)
-    for alert in alerts:
-        if _other_active_link(db, alert.id, exclude=uuid.UUID(int=0)):
-            raise already_attached()
+    if _other_active_links(db, payload.alert_ids, exclude=uuid.UUID(int=0)):
+        raise already_attached()
     incident = Incident(
         lab_id=lab.id,
         title=payload.title,
@@ -303,7 +304,7 @@ def attach_alert(
     )
     if existing is not None:
         raise already_attached()
-    if _other_active_link(db, alert.id, exclude=incident.id):
+    if _other_active_links(db, [alert.id], exclude=incident.id):
         raise already_attached()
     _link(db, incident, alert)
     audit.record_audit(

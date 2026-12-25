@@ -77,7 +77,10 @@ def test_issue_stores_hash_and_shows_token_once(client: TestClient, db: Session)
     _admin(client, db)
     lab = _lab(client)
     device = _device(client, lab["id"])
-    body = _issue(client, device["id"])
+    enrollment_response = client.post(f"/api/v1/devices/{device['id']}/enrollment-token")
+    assert enrollment_response.status_code == 201
+    assert enrollment_response.headers["cache-control"] == "no-store"
+    body = enrollment_response.json()
     assert body["device_id"] == device["id"]
     assert body["expires_at"] is None
     raw = body["token"]
@@ -338,10 +341,30 @@ def test_heartbeat_payload_validation(client: TestClient, db: Session) -> None:
             )
         },
         {"platform": "x" * 33, "metrics": metrics()},
+        {"hostname": "x" * 256, "metrics": metrics()},
     ]
     for payload in bad_payloads:
         response = client.post("/api/v1/agent/heartbeat", **_beat(raw, payload))
         assert response.status_code == 422, payload
+    assert db.scalars(select(Metric)).all() == []
+
+
+def test_non_finite_heartbeat_values_return_422(client: TestClient, db: Session) -> None:
+    _admin(client, db)
+    lab = _lab(client)
+    device = _device(client, lab["id"])
+    raw = _issue(client, device["id"])["token"]
+
+    for value in ("NaN", "Infinity", "-Infinity"):
+        response = client.post(
+            "/api/v1/agent/heartbeat",
+            content=f'{{"metrics":{{"cpu_percent":{value},"memory_percent":20.0}}}}',
+            headers={
+                "Authorization": f"Bearer {raw}",
+                "Content-Type": "application/json",
+            },
+        )
+        assert response.status_code == 422, response.text
     assert db.scalars(select(Metric)).all() == []
 
 

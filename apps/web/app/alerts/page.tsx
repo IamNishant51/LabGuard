@@ -54,7 +54,7 @@ export default function AlertsPage() {
   const [sweepStatus, setSweepStatus] = useState("");
   const [sweepError, setSweepError] = useState("");
   const requestId = useRef(0);
-  const busy = useRef(false);
+  const pollController = useRef<AbortController | null>(null);
 
   useEffect(() => {
     setPage(1);
@@ -98,19 +98,15 @@ export default function AlertsPage() {
 
   const load = useCallback(
     async (signal: AbortSignal, myId: number) => {
-      if (busy.current) return;
-      busy.current = true;
       try {
-        const [table, ...perState] = await Promise.all([
+        const [table, summary] = await Promise.all([
           api.alerts({ ...scope, state: stateFilter || undefined, page, page_size: TABLE_PAGE_SIZE }, signal),
-          ...ALERT_STATES.map((s) =>
-            api.alerts({ ...scope, state: s, page: 1, page_size: 1 }, signal)
-          ),
+          api.summary(labId || undefined, signal),
         ]);
         if (requestId.current !== myId || signal.aborted) return;
         setRows(table.items);
         setTotal(table.total);
-        setCounts(Object.fromEntries(ALERT_STATES.map((s, i) => [s, perState[i].total])));
+        setCounts({ ...summary.alerts });
         setState("ok");
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
@@ -118,38 +114,33 @@ export default function AlertsPage() {
         if (err instanceof ApiError && err.unauthenticated) return; // auth gate redirects
         setMessage(err instanceof Error ? err.message : "Failed to load alerts.");
         setState("error");
-      } finally {
-        busy.current = false;
       }
     },
-    [scope, stateFilter, page]
+    [scope, stateFilter, page, labId]
   );
+
+  const runLoad = useCallback(() => {
+    pollController.current?.abort();
+    const controller = new AbortController();
+    pollController.current = controller;
+    void load(controller.signal, ++requestId.current);
+  }, [load]);
 
   useEffect(() => {
     if (auth.state !== "ok") return;
-    const controller = new AbortController();
-    const myId = ++requestId.current;
-    void load(controller.signal, myId);
-    const timer = setInterval(() => {
-      const ctrl = new AbortController();
-      void load(ctrl.signal, requestId.current);
-    }, REFRESH_MS);
+    runLoad();
+    const timer = setInterval(runLoad, REFRESH_MS);
     return () => {
       requestId.current += 1;
-      controller.abort();
+      pollController.current?.abort();
       clearInterval(timer);
     };
-  }, [auth.state, load]);
+  }, [auth.state, runLoad]);
 
   const deviceName = useMemo(() => {
     const map = new Map(devices.map((d) => [d.id, d.hostname]));
     return (id: string) => map.get(id) ?? shortId(id);
   }, [devices]);
-
-  const labName = useMemo(() => {
-    const map = new Map(labs.map((l) => [l.id, l.name]));
-    return (id: string) => map.get(id) ?? shortId(id);
-  }, [labs]);
 
   if (auth.state === "loading") return <p>Checking sign-in…</p>;
   if (auth.state === "denied") return <p>Redirecting to login…</p>;
@@ -174,8 +165,7 @@ export default function AlertsPage() {
       setSweepStatus(
         `Offline check finished: ${res.evaluated_devices} PCs checked, ${res.opened} new alerts, ${res.resolved} cleared.`
       );
-      const ctrl = new AbortController();
-      void load(ctrl.signal, ++requestId.current);
+      runLoad();
     } catch (err) {
       setSweepError(err instanceof Error ? err.message : "Could not run presence sweep.");
     } finally {
@@ -231,8 +221,7 @@ export default function AlertsPage() {
             type="button"
             className="ghost"
             onClick={() => {
-              const ctrl = new AbortController();
-              void load(ctrl.signal, ++requestId.current);
+              runLoad();
             }}
           >
             Retry

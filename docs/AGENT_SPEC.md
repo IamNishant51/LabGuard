@@ -8,12 +8,12 @@ A read-only process that collects approved metrics from its own host and sends t
 | Variable | Required | Default | Rule |
 |---|---|---|---|
 | `LABGUARD_API_BASE_URL` | yes | — | `http(s)://host[:port]`, no embedded credentials; trailing `/` stripped |
-| `LABGUARD_AGENT_TOKEN` | yes | — | Non-blank device bearer token; never logged or printed |
+| `LABGUARD_AGENT_TOKEN` | yes | — | Non-blank device bearer token with no whitespace/control characters; never logged or printed |
 | `LABGUARD_INTERVAL_SECONDS` | no | `30` | Number, 10–3600 (10 s floor enforced) |
 | `LABGUARD_REQUEST_TIMEOUT_SECONDS` | no | `10` | Number, 1–300 s, applied to connect/read/write/pool |
 | `LABGUARD_LOG_LEVEL` | no | `INFO` | `DEBUG/INFO/WARNING/ERROR/CRITICAL`; unknown falls back to `INFO` |
 
-Validate settings at startup. Never commit real settings or print token values. In production, use OS-protected storage or administrator-controlled configuration with restrictive permissions where feasible.
+Validate settings at startup. Whitespace/control characters in the token are rejected. Plain HTTP to a public/non-loopback host emits a warning and is not suitable for production. Never commit real settings or print token values. In production, use OS-protected storage or administrator-controlled configuration with restrictive permissions where feasible.
 
 > No `LABGUARD_DEVICE_ID` exists. The M4 server derives device identity from
 > the bearer credential (`POST /api/v1/agent/heartbeat` ignores body identity

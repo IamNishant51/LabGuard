@@ -24,6 +24,7 @@ Get approval before installation. Publish the metric inventory and purpose. Coll
 - **Identity binding:** heartbeat device identity comes from the credential association server-side; body-supplied identity fields are accepted but ignored and can never redirect a heartbeat to another device.
 - **Audit:** enrollment and revocation write `device.enrollment_issued` / `device.credential_revoked` rows (metadata: `hostname`, `lab_id`, `credential_id` only — never raw tokens). Heartbeats write no audit rows.
 - **Throttling:** heartbeats are limited per device (120/min, `429 RATE_LIMITED`, per-process in-memory budget — same single-process assumption as login throttling); CSV exports per account (30/min). Pre-authentication floods stay a reverse-proxy concern. Heartbeat payload size is bounded by schema (required percentages, byte counts, max 32 volumes, length limits).
+  Login, heartbeat, and CSV throttles are process-local and must run with one API worker unless a shared rate-limit store is added. Behind a reverse proxy, configure trusted proxy forwarding and ensure the proxy supplies the real client IP; never accept arbitrary client-controlled forwarding headers directly.
 
 ## Accounts, sessions, and audit (M9)
 - **Account creation is admin-only:** `POST /api/v1/users` (global admin) creates staff/viewer/admin accounts. There is no self-registration and no user delete; deactivation (`is_active=false`) blocks login and invalidates existing sessions through the per-request active-account check.
@@ -31,6 +32,10 @@ Get approval before installation. Publish the metric inventory and purpose. Coll
 - **Self-lockout guard:** an admin cannot deactivate or change the role of their own account (`409 SELF_LOCKOUT`), so the last signed-in admin cannot strand the deployment.
 - **Audit read is admin-only:** `GET /api/v1/audit-logs` exposes the same allow-listed metadata written by the audit writer; it never contains passwords, hashes, or raw tokens.
 - **Cookie transport:** `LABGUARD_COOKIE_SECURE=1` adds the `Secure` flag to the session cookie. It stays off by default only for the plain-HTTP LAN pilot; any HTTPS deployment must set it. `HttpOnly`, `SameSite=Lax`, `Path=/` are always set.
+
+## Retention
+
+The starting retention policy is 30 days for raw metrics and metric volumes, with expired human sessions removed immediately and revoked sessions retained for 7 days for incident review. The college must approve these periods before applying deletion. Run `services/api/.venv/Scripts/python services/api/retention.py` for a dry run; set `LABGUARD_RETENTION_APPROVED=1` and add `--apply` only after approval. The command deletes metrics in bounded SQL statements, their volume rows, and expired/revoked sessions. Audit rows and incidents are retained separately.
 
 ## Production checklist
 - [ ] HTTPS and valid certificate.

@@ -32,14 +32,21 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 LOGIN_WINDOW_SECONDS = 60
 LOGIN_MAX_ATTEMPTS = 20
+MAX_LOGIN_KEYS = 10_000
 _attempts: dict[str, deque[float]] = defaultdict(deque)
+_DUMMY_HASH = hash_password("labguard-dummy-password")
 
 
 def _login_allowed(key: str) -> bool:
     now = time.monotonic()
+    for candidate, queue in list(_attempts.items()):
+        while queue and queue[0] <= now - LOGIN_WINDOW_SECONDS:
+            queue.popleft()
+        if not queue:
+            del _attempts[candidate]
+    if key not in _attempts and len(_attempts) >= MAX_LOGIN_KEYS:
+        return False
     window = _attempts[key]
-    while window and window[0] <= now - LOGIN_WINDOW_SECONDS:
-        window.popleft()
     if len(window) >= LOGIN_MAX_ATTEMPTS:
         return False
     window.append(now)
@@ -103,7 +110,8 @@ def login(
     if not _login_allowed(key):
         raise ApiError("RATE_LIMITED", "Too many login attempts. Try again shortly.", 429)
     user = db.scalar(select(User).where(User.email == payload.email))
-    if user is None or not verify_password(payload.password, user.password_hash):
+    password_hash = user.password_hash if user is not None else _DUMMY_HASH
+    if not verify_password(payload.password, password_hash) or user is None:
         raise unauthenticated()
     if not user.is_active:
         raise unauthenticated()

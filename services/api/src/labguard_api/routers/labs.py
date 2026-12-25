@@ -156,13 +156,13 @@ def add_member(
         db.flush()
         _audit_membership(db, user, audit.LAB_MEMBER_UPDATED, lab, member, existing.role)
         return _member_out(member, existing.role)
-    db.add(LabMembership(user_id=member.id, lab_id=lab.id, role=payload.role))
     try:
-        db.flush()
+        with db.begin_nested():
+            db.add(LabMembership(user_id=member.id, lab_id=lab.id, role=payload.role))
+            db.flush()
     except IntegrityError:
         # Lost a concurrent-insert race for the same membership: the row
         # now exists, so fall back to updating it instead of failing.
-        db.rollback()
         existing = db.get(LabMembership, (payload.user_id, lab.id))
         if existing is None:
             raise

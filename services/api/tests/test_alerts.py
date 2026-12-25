@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
 from labguard_api.models import Alert, AuditLog, Device, LabMembership, Metric, Role
@@ -96,6 +96,29 @@ def _setup_device(client: TestClient, db: Session) -> tuple[dict, dict, str]:
     lab = _lab(client)
     device = _device(client, lab["id"])
     return lab, device, _issue(client, device["id"])
+
+
+def test_presence_sweep_query_count_is_bounded(client: TestClient, db: Session) -> None:
+    _login_as(client, db, "sweep-admin@college.example", Role.ADMIN)
+    lab = _lab(client, "Sweep Lab")
+    for index in range(10):
+        _device(client, lab["id"], f"sweep-pc-{index:02d}")
+    _rule(client, lab["id"], metric="presence", threshold=1, consecutive_samples=1)
+
+    statements: list[str] = []
+    bind = db.get_bind()
+
+    def collect_sql(*args) -> None:
+        statements.append(args[2])
+
+    event.listen(bind, "before_cursor_execute", collect_sql)
+    try:
+        response = client.post("/api/v1/alerts/presence-sweep", params={"lab_id": lab["id"]})
+    finally:
+        event.remove(bind, "before_cursor_execute", collect_sql)
+    assert response.status_code == 200, response.text
+    assert response.json()["evaluated_devices"] == 10
+    assert len(statements) <= 30
 
 
 def test_lifecycle_open_sustain_resolve_reopen(client: TestClient, db: Session) -> None:

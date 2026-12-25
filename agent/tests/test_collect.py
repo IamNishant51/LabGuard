@@ -106,6 +106,8 @@ def test_linux_volume_discovery_skips_pseudo_filesystems(
             _part("/dev/sda1", "/", "ext4"),
             _part("tmpfs", "/run", "tmpfs"),
             _part("proc", "/proc", "proc"),
+            _part("server:/share", "/mnt/nfs", "nfs"),
+            _part("//server/share", "/mnt/cifs", "cifs"),
             _part("/dev/sda2", "/home", "ext4"),
         ],
     )

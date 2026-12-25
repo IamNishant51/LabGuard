@@ -54,6 +54,11 @@ _PSEUDO_FSTYPES = frozenset(
         "devpts",
         "autofs",
         "binfmt_misc",
+        "nfs",
+        "nfs4",
+        "cifs",
+        "smbfs",
+        "fuse.sshfs",
     }
 )
 
