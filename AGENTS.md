@@ -62,3 +62,4 @@ Inspect the repo and all docs. Report repository state, assumptions requiring co
 
 ## Confirmed environment constraints (added)
 Treat these as confirmed: Windows lab PCs (exact version/build unknown), Windows and Ubuntu support required, Ethernet-connected college LAN, and lab-administrator authorization for agent installation. Do not ask the user to repeat these facts. Ask only for remaining decisions that genuinely need confirmation, such as exact OS versions, server location/stable LAN address, retention, and whether cloud deployment is allowed. Do not claim “all Windows versions” are supported; verify compatibility on actual target systems.
+
