@@ -2,16 +2,9 @@
 
 import { MoonIcon, SunIcon } from "lucide-react";
 import { ThemeProvider as NextThemes, useTheme } from "next-themes";
-import { useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 
 /** shadcn/ui's theme setup: a `dark` class on <html>, following the device until someone picks. */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -22,27 +15,28 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-const never = () => () => {};
-
 export function ThemeToggle({ className }: { className?: string }) {
-  const { theme, setTheme } = useTheme();
-  // The server cannot know the stored choice, so the tick appears after hydration.
-  const mounted = useSyncExternalStore(never, () => true, () => false);
+  const { resolvedTheme, setTheme } = useTheme();
+
+  function toggle() {
+    const swap = () => flushSync(() => setTheme(resolvedTheme === "dark" ? "light" : "dark"));
+    // The browser cross-fades the whole page (timing in globals.css); older browsers just switch.
+    // This TypeScript version's DOM types do not list startViewTransition yet.
+    const doc = document as Document & { startViewTransition?: (update: () => void) => unknown };
+    if (doc.startViewTransition) doc.startViewTransition(swap);
+    else swap();
+  }
+
   return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Theme" className={cn("size-11 lg:size-9", className)}>
-          <SunIcon className="size-[18px] dark:hidden" aria-hidden="true" />
-          <MoonIcon className="hidden size-[18px] dark:block" aria-hidden="true" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="z-[120] min-w-36">
-        <DropdownMenuRadioGroup value={mounted ? theme : undefined} onValueChange={setTheme}>
-          <DropdownMenuRadioItem value="light" className="h-10 lg:h-9">Light</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="dark" className="h-10 lg:h-9">Dark</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="system" className="h-10 lg:h-9">Same as device</DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label="Switch between light and dark"
+      onClick={toggle}
+      className={cn("size-11 lg:size-9", className)}
+    >
+      <SunIcon className="size-[18px] dark:hidden" aria-hidden="true" />
+      <MoonIcon className="hidden size-[18px] dark:block" aria-hidden="true" />
+    </Button>
   );
 }

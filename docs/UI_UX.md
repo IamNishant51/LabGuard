@@ -13,7 +13,7 @@ Not used: coloured lines beside table rows, boxes around every section, rows of 
 - Status colours belong to status only: green online or resolved, amber delayed or acknowledged, red offline, open or critical. Readings turn amber or red only above their limit.
 - Oak `#dcc4a0` is only for desks.
 - Lines are faint grey and only separate rows. Radius: 10px fields, 16px panels, full pill for buttons and filters.
-- Light and dark. The theme button offers Light, Dark or Same as device (`components/Theme.tsx`, next-themes as in shadcn/ui). The values above are the light ones; `.dark` in `globals.css` holds the dark ones. In dark, every page, section and menu has one background, `#1d1d20`; panels (`--panel`), controls and pop-ups are a step lighter so they stay visible. Use a token for every colour, never a hex value or `white`. Filled buttons use `--blue-fill`, because the dark theme's text blue is too light to sit behind white text.
+- Light and dark. It follows the device until the theme button is clicked. One click switches between light and dark with a short fade (`components/Theme.tsx`, next-themes as in shadcn/ui). The values above are the light ones; `.dark` in `globals.css` holds the dark ones. In dark, every page, section and menu has one background, `#1d1d20`; panels (`--panel`), controls and pop-ups are a step lighter so they stay visible. Use a token for every colour, never a hex value or `white`. Filled buttons use `--blue-fill`, because the dark theme's text blue is too light to sit behind white text.
 
 ## Type
 Self-hosted Inter, so it looks the same on Windows and Ubuntu without internet. Page title 28px, section title 18px, body and tables 14px. Numbers use tabular figures. Monospace is only for commands and file names.
