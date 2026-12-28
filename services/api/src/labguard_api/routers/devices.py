@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -24,8 +24,9 @@ from labguard_api.deps import (
     get_visible_lab,
     require_lab_manager,
 )
-from labguard_api.errors import ApiError
+from labguard_api.errors import ApiError, invalid_filter
 from labguard_api.models import AgentCredential, Device, Lab, LabMembership, Metric, Role, User
+from labguard_api.routers.dashboard import ONLINE_WITHIN_SECONDS, STALE_WITHIN_SECONDS
 from labguard_api.schemas import (
     DeviceIn,
     DeviceOut,
@@ -57,6 +58,23 @@ def _scoped_devices(user: User) -> Select[tuple[Device]]:
             LabMembership.user_id == user.id
         )
     return base
+
+
+def _status_clause(db: Session, status: str) -> ColumnElement[bool]:
+    """Presence filter on the same ADR-010 thresholds the summary counts use."""
+    now = datetime.now(timezone.utc)
+    online_from = _as_comparable(db, now - timedelta(seconds=ONLINE_WITHIN_SECONDS))
+    stale_from = _as_comparable(db, now - timedelta(seconds=STALE_WITHIN_SECONDS))
+    seen = Device.last_seen_at
+    clauses: dict[str, ColumnElement[bool]] = {
+        "online": seen >= online_from,
+        "stale": and_(seen < online_from, seen >= stale_from),
+        "offline": seen < stale_from,
+        "never_seen": seen.is_(None),
+    }
+    if status not in clauses:
+        raise invalid_filter(f"Query parameter 'status' must be one of {', '.join(clauses)}.")
+    return clauses[status]
 
 
 @router.post("", response_model=DeviceOut, status_code=201)
@@ -109,6 +127,7 @@ def list_devices(
     lab_id: uuid.UUID | None = None,
     q: str | None = Query(default=None, max_length=MAX_QUERY_LEN),
     is_active: bool | None = None,
+    status: str | None = Query(default=None, max_length=32),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=MAX_PAGE_SIZE),
 ) -> Page:
@@ -120,9 +139,16 @@ def list_devices(
         base = base.where(Device.lab_id == lab_id)
     if q is not None and q.strip():
         needle = _escape_like(q.strip().lower())
-        base = base.where(func.lower(Device.hostname).like(f"%{needle}%", escape="\\"))
+        base = base.where(
+            or_(
+                func.lower(Device.hostname).like(f"%{needle}%", escape="\\"),
+                func.lower(Device.display_name).like(f"%{needle}%", escape="\\"),
+            )
+        )
     if is_active is not None:
         base = base.where(Device.is_active.is_(is_active))
+    if status is not None:
+        base = base.where(_status_clause(db, status))
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
     pages = max(math.ceil(total / page_size), 1)
     page = min(page, pages)

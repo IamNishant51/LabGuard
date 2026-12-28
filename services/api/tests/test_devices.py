@@ -1,6 +1,7 @@
 """Device management tests (M3): registration, listing, detail, updates, authz, audit."""
 
 import uuid
+from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -291,3 +292,31 @@ def test_patch_validation_and_missing_device(client: TestClient, db: Session) ->
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "DEVICE_NOT_FOUND"
     assert client.get(f"/api/v1/devices/{uuid.uuid4()}").status_code == 404
+
+
+def test_status_filter_and_label_search_cover_every_page(client: TestClient, db: Session) -> None:
+    _admin(client, db)
+    lab = _lab(client)
+    now = datetime.now(timezone.utc)
+    ages = {"on": 30, "late": 300, "off": 3600, "new": None}
+    for name, age in ages.items():
+        made = _device(client, lab["id"], f"pc-{name}", display_name=f"Seat {name}")
+        row = db.get(Device, uuid.UUID(made["id"]))
+        assert row is not None
+        row.last_seen_at = None if age is None else now - timedelta(seconds=age)
+    db.commit()
+
+    def names(**params: object) -> list[str]:
+        response = client.get("/api/v1/devices", params={"page_size": 1, **params})
+        assert response.status_code == 200, response.text
+        assert response.json()["total"] == len(response.json()["items"])
+        return [item["hostname"] for item in response.json()["items"]]
+
+    assert names(status="online") == ["pc-on"]
+    assert names(status="stale") == ["pc-late"]
+    assert names(status="offline") == ["pc-off"]
+    assert names(status="never_seen") == ["pc-new"]
+    assert names(q="seat late") == ["pc-late"]
+    bad = client.get("/api/v1/devices", params={"status": "bogus"})
+    assert bad.status_code == 422
+    assert bad.json()["error"]["code"] == "INVALID_FILTER"

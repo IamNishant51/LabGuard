@@ -24,11 +24,16 @@ What the launcher does automatically:
 2. Loads ready-to-use demo labs, computers, alerts, and staff logins (`seed_demo.py`).
 3. Starts the backend server (`http://127.0.0.1:8000`) and web dashboard (`http://localhost:3000`).
 
+### Real lab test (other PCs can connect)
+Double-click **`start-lan.bat`** (Windows). It uses a separate, empty database, asks you to create your own admin account, and prints the address other PCs should use. Lab PCs then run the small agent folder made by `agent\build-kit.bat`, with no Python or internet needed.
+
+**Full steps and a test checklist: [COLLEGE_TEST_GUIDE.md](COLLEGE_TEST_GUIDE.md)**
+
 ### Demo Logins (for local testing & demo)
 | Role | Email | Password | What they can do |
 |---|---|---|---|
 | **Admin** | `admin@college.example` | `Password123!456` | Full setup: manage staff accounts, labs, computers, rules, alerts, incidents, and activity history |
-| **Lab Staff** | `instructor@college.example` | `Password123!456` | Add/connect computers, handle alerts, create & resolve incident tickets, export reports |
+| **Lab Staff** | `instructor@college.example` | `Password123!456` | Handle alerts, create & resolve incidents and export reports in assigned labs. Adding computers and rules needs the Admin role in that lab |
 
 *(Tip: On the Sign-In page, click **Fill form** next to either account so you don't have to type it.)*
 
@@ -39,11 +44,11 @@ What the launcher does automatically:
 1. **Sign In** at `http://localhost:3000/login` using the **Admin** or **Lab Staff** button.
 2. **Check Lab Overview** (`/dashboard`) to see how many computers are **Online**, **Delayed**, **Offline**, or **Not connected**, plus any open alerts or incidents.
 3. **Add & Connect a Real PC**:
-   - Open **Computers** (`/devices`) → expand **+ Add a Lab Computer** → choose a lab and enter the PC's hostname (run `hostname` in Command Prompt / Terminal).
-   - Click the computer in the list → click **Generate Setup Key** → copy the ready-to-paste Windows or Ubuntu command and run it on that PC. Live stats appear within 30 seconds.
+   - Open **Computers** (`/devices`) → expand **Add a lab computer** → choose a lab and enter the PC's hostname (run `hostname` in Command Prompt / Terminal).
+   - Click the computer in the list → click **Generate setup key**, then run `connect.bat` (Windows) or `connect.sh` (Ubuntu) on that PC with the address and key shown. Live stats appear within 30 seconds.
 4. **Set Alert Rules** (`/alert-rules`) using 1-click templates (e.g. *High CPU > 85%*, *Disk Full > 90%*, *PC Offline > 2 min*).
 5. **Handle Alerts & Export Reports**:
-   - Open **Alerts** (`/alerts`) to mark warnings as **Seen** or **Fixed**.
+   - Open **Alerts** (`/alerts`) to **Acknowledge** a warning or **Mark as fixed**.
    - Group related alerts into a ticket under **Incidents** (`/incidents`) and write down how it was fixed.
    - Download clean Excel-ready spreadsheets under **Reports** (`/reports`).
 
@@ -53,7 +58,7 @@ What the launcher does automatically:
 
 | Component | Folder | Technology | Role |
 |---|---|---|---|
-| **Web Console** | `apps/web` | Next.js 14, React 18, TypeScript | Browser UI for staff & admins |
+| **Web Console** | `apps/web` | Next.js 16, React 19, TypeScript | Browser UI for staff & admins |
 | **Backend API** | `services/api` | FastAPI, SQLAlchemy 2, Alembic, Pydantic v2 | Authentication, validation, alert rules, reports (`/api/v1`) |
 | **Monitoring Agent** | `agent` | Python 3.12, `psutil`, `httpx` | Runs on Windows 10/11 & Ubuntu LTS PCs; sends CPU/RAM/disk every 30s |
 | **Database** | `infra` / `services/api` | PostgreSQL 16 (production) or SQLite (local demo) | Stores labs, devices, metrics, alerts, incidents, audit logs |

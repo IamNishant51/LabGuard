@@ -11,13 +11,9 @@ import {
   type AlertOut,
   type DeviceOut,
   type LabOut,
+  formatTime,
 } from "../../../lib/api";
 import { SEVERITY_LABEL, STATE_LABEL, canMutate, shortId } from "../../../lib/lifecycle";
-
-function formatLocalTime(value: string): string {
-  const ms = Date.parse(value.endsWith("Z") ? value : `${value}Z`);
-  return Number.isNaN(ms) ? value : new Date(ms).toLocaleString();
-}
 
 export default function NewIncidentPage() {
   const auth = useRequireAuth();
@@ -91,7 +87,7 @@ export default function NewIncidentPage() {
     const stateLabel = STATE_LABEL[a.state] ?? a.state;
     const sevLabel = SEVERITY_LABEL[a.severity] ?? a.severity;
     const value = a.triggered_value === null ? "no value" : a.triggered_value;
-    return `${rule} · ${host} · ${stateLabel} · ${sevLabel} · ${value} · ${formatLocalTime(a.opened_at)}`;
+    return `${rule} · ${host} · ${stateLabel} · ${sevLabel} · ${value} · ${formatTime(a.opened_at)}`;
   }
 
   function toggle(id: string) {
@@ -168,12 +164,12 @@ export default function NewIncidentPage() {
       <p className="crumb">
         <Link href="/incidents">Incidents</Link> / New
       </p>
-      <h1>Create Problem Ticket</h1>
+      <h1>New incident</h1>
       <p className="page-sub">
-        Pick a lab, give the issue a clear title, and select 1 or more alerts to group together.
+        Choose the lab, name the problem and tick the alerts that belong to it.
       </p>
 
-      <form onSubmit={(e) => void submit(e)}>
+      <form className="form-stack" onSubmit={(e) => void submit(e)}>
         {formError !== "" && (
           <div className="box" role="alert">
             <p>{formError}</p>
@@ -202,7 +198,7 @@ export default function NewIncidentPage() {
 
         <div className="field">
           <span>
-            <label htmlFor="title">Title (≤200 chars)</label>
+            <label htmlFor="title">Title</label>
           </span>
           <input
             id="title"
@@ -215,7 +211,7 @@ export default function NewIncidentPage() {
 
         <div className="field">
           <span>
-            <label htmlFor="description">Description (optional, ≤2000 chars)</label>
+            <label htmlFor="description">Description (optional)</label>
           </span>
           <textarea
             id="description"
@@ -254,16 +250,14 @@ export default function NewIncidentPage() {
           )}
           {alertsState === "idle" &&
             alerts.map((a) => (
-              <div key={a.id}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={selected.has(a.id)}
-                    onChange={() => toggle(a.id)}
-                  />{" "}
-                  {alertLabel(a)}
-                </label>
-              </div>
+              <label className="check-row" key={a.id}>
+                <input
+                  type="checkbox"
+                  checked={selected.has(a.id)}
+                  onChange={() => toggle(a.id)}
+                />
+                <span>{alertLabel(a)}</span>
+              </label>
             ))}
         </fieldset>
 
@@ -271,7 +265,7 @@ export default function NewIncidentPage() {
           <button type="submit" className="primary" disabled={submitting}>
             {submitting ? "Creating incident…" : "Create incident"}
           </button>
-          <Link href="/incidents" className="btn-primary ghost" style={{ background: "transparent", color: "var(--fg)" }}>
+          <Link href="/incidents" className="ghost">
             Cancel
           </Link>
         </div>

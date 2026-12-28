@@ -111,10 +111,10 @@ export default function ReportsPage() {
         </div>
         <div className="field">
           <span>
-            <label htmlFor="device">Device</label>
+            <label htmlFor="device">Computer</label>
           </span>
           <select id="device" value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
-            <option value="">All devices</option>
+            <option value="">All computers</option>
             {devices.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.hostname}
@@ -171,7 +171,7 @@ export default function ReportsPage() {
         </p>
         <p style={{ marginTop: "16px" }}>
           <a className="btn-primary" href={href} download="incidents.csv">
-            Download Excel / CSV Report
+            Download CSV for Excel
           </a>
         </p>
         <p className="muted" style={{ fontSize: "12.5px" }}>

@@ -436,3 +436,8 @@ Use synthetic names such as `DEMO-PC-001`. Clearly label seeded demo data. Never
 
 ## Cross-platform test matrix (added)
 Run integration checks on actual Windows 10/11 x64 and supported Ubuntu LTS x64 targets. Record exact edition/release/build and outcome. Test Windows drive-letter volumes and Linux mount points/pseudo-filesystems. If dual boot uses one registered device record, reboot between OSes and verify that each heartbeat reports the currently running OS. Test Ethernet/LAN reachability from a lab PC, firewall rules, service startup after reboot, token revocation, and recovery after network/server outages. Mocks alone do not prove OS compatibility.
+
+## Launch and load checks (2026-12-28, Windows 11, one laptop)
+- `start-lan.bat` flow driven in Chromium over the LAN address with the packaged agent: 47 of 47 checks passed (sign-in, roles, labs, computers, keys, all four rule types, alerts, incidents, CSV, offline and recovery, revocation).
+- 60 simulated PCs checking in at once, 6 rounds, on SQLite: 360 of 360 accepted, slowest 1.8 s.
+- Not covered: physical lab PCs, the college network, Ubuntu.

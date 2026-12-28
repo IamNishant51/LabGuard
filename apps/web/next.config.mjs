@@ -1,13 +1,17 @@
 /** @type {import('next').NextConfig} */
-const apiBase = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
+// Mirrors lib/api.ts: an explicit API base, or port 8000 on each host the
+// console may be opened from (start-lan.bat supplies the LAN address).
+const lanHost = process.env.NEXT_PUBLIC_LAN_HOST;
+const apiBases = process.env.NEXT_PUBLIC_API_BASE
+  ? [process.env.NEXT_PUBLIC_API_BASE]
+  : ["localhost", "127.0.0.1", ...(lanHost ? [lanHost] : [])].map((host) => `http://${host}:8000`);
 const connectSources = ["'self'"];
-try {
-  const apiOrigin = new URL(apiBase).origin;
-  if (apiOrigin !== "'self'" && !connectSources.includes(apiOrigin)) {
-    connectSources.push(apiOrigin);
+for (const base of apiBases) {
+  try {
+    connectSources.push(new URL(base).origin);
+  } catch {
+    // An invalid address is left out, so the browser blocks it.
   }
-} catch {
-  // Invalid NEXT_PUBLIC_API_BASE falls back to 'self' only.
 }
 if (process.env.NODE_ENV !== "production") {
   connectSources.push("ws://localhost:*", "ws://127.0.0.1:*");
@@ -29,6 +33,7 @@ const securityHeaders = [
 ];
 
 const nextConfig = {
+  devIndicators: false,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

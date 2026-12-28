@@ -89,7 +89,7 @@ def test_auth_failures_stop_immediately(
         client.close()
     assert len(calls) == 1
     assert sleeps == []
-    assert "LABGUARD_AGENT_TOKEN" in str(excinfo.value)
+    assert "setup key" in str(excinfo.value)
     assert TOKEN not in str(excinfo.value)
     assert TOKEN not in caplog.text
 

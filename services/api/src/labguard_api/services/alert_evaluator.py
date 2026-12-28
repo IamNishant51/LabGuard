@@ -350,7 +350,7 @@ def sweep_presence(
     """Evaluate presence rules for devices that may have gone quiet.
 
     Heartbeats cannot open a presence alert — a device going offline sends
-    nothing — so an operator (or a future scheduler) invokes this sweep. It
+    nothing — so the presence loop (or an operator) invokes this sweep. It
     scans active devices in active labs, opens alerts for newly quiet ones,
     and resolves alerts whose devices reported recently. Bounded to
     ``limit`` devices per run; returns counts, never alert bodies.
@@ -385,10 +385,10 @@ def sweep_presence(
     )
     rules_by_device: dict[uuid.UUID, list[AlertRule]] = {device_id: [] for device_id in device_ids}
     for rule in rules:
-        targets = device_ids if rule.device_id is None else [rule.device_id]
-        for device_id in targets:
-            if device_id in rules_by_device:
-                rules_by_device[device_id].append(rule)
+        # A sweep can span several labs; a lab-wide rule covers only its own lab.
+        for device in devices:
+            if device.lab_id == rule.lab_id and rule.device_id in (None, device.id):
+                rules_by_device[device.id].append(rule)
 
     active_alerts = list(
         db.scalars(

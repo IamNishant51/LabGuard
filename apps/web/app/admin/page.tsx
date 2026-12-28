@@ -16,12 +16,13 @@ import {
   type LabOut,
   type MemberOut,
   type UserOut,
+  formatTime,
 } from "../../lib/api";
 
 const ROLES = ["admin", "staff", "viewer"] as const;
 const ROLE_LABEL: Record<string, string> = {
   admin: "Admin (Full control)",
-  staff: "Staff (Manage labs & PCs)",
+  staff: "Staff (Alerts and incidents)",
   viewer: "Viewer (Read-only)",
 };
 const AUDIT_ACTIONS = [
@@ -52,12 +53,6 @@ const AUDIT_ACTIONS = [
   { value: "user.updated", label: "Account updated (user.updated)" },
 ] as const;
 const AUDIT_PAGE_SIZE = 25;
-
-function formatTime(value: string): string {
-  const ms = Date.parse(value.endsWith("Z") ? value : `${value}Z`);
-  if (Number.isNaN(ms)) return value;
-  return new Date(ms).toLocaleString();
-}
 
 function errorText(err: unknown, fallback: string): string {
   if (err instanceof ApiError) return err.message;

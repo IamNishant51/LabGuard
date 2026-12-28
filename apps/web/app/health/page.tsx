@@ -37,9 +37,9 @@ export default function HealthPage() {
 
   return (
     <div className="fade-in">
-      <h1>System Connection Check</h1>
+      <h1>System check</h1>
       <p className="page-sub">
-        Checks whether the LabGuard backend server is running and ready to accept data.
+        Shows whether this page can reach the LabGuard server.
       </p>
       {state.kind === "loading" && <SkeletonDetail />}
       {state.kind === "ok" && (
@@ -61,9 +61,10 @@ export default function HealthPage() {
       )}
       {state.kind === "error" && (
         <div className="box" role="alert">
-          <p>Backend server is not reachable right now.</p>
+          <p>Cannot reach the LabGuard server.</p>
           <p className="muted">
-            Run <code>start.bat</code> (Windows) or <code>./start.sh</code> (Ubuntu) in the project folder to start both the server and web console, then try again. ({state.message})
+            On the server PC, start LabGuard again with <code>start-lan.bat</code>,{" "}
+            <code>start.bat</code> or <code>./start.sh</code>. ({state.message})
           </p>
           <button type="button" className="ghost" onClick={() => window.location.reload()}>
             Check Again

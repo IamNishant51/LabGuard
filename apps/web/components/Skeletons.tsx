@@ -12,7 +12,7 @@ export function SkeletonText({
   className?: string;
 }) {
   return (
-    <div
+    <span
       className={`skeleton skeleton-text ${className}`}
       style={{ width, height }}
       aria-hidden="true"

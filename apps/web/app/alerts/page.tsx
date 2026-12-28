@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRequireAuth } from "../../components/TopBar";
+import SummaryStrip, { stateItems } from "../../components/SummaryStrip";
 import { SkeletonCards, SkeletonTable } from "../../components/Skeletons";
 import {
   ALERT_STATES,
@@ -10,13 +11,16 @@ import {
   SEVERITIES,
   api,
   type AlertOut,
+  type AlertRuleOut,
   type DeviceOut,
   type LabOut,
+  formatTime,
 } from "../../lib/api";
 import {
   SEVERITY_LABEL,
   STATE_LABEL,
   canMutate,
+  formatReading,
   rowSpine,
   severityBadge,
   shortId,
@@ -27,17 +31,11 @@ const TABLE_PAGE_SIZE = 25;
 const NAME_PAGE_SIZE = 100;
 const REFRESH_MS = 30_000;
 
-function formatTime(value: string): string {
-  const ms = Date.parse(value.endsWith("Z") ? value : `${value}Z`);
-  if (Number.isNaN(ms)) return value;
-  return new Date(ms).toLocaleString();
-}
-
 export default function AlertsPage() {
   const auth = useRequireAuth();
   const [labs, setLabs] = useState<LabOut[]>([]);
   const [devices, setDevices] = useState<DeviceOut[]>([]);
-  const [ruleNames, setRuleNames] = useState<Map<string, string>>(new Map());
+  const [rules, setRules] = useState<Map<string, AlertRuleOut>>(new Map());
   const [labId, setLabId] = useState("");
   const [deviceId, setDeviceId] = useState("");
   const [ruleId, setRuleId] = useState("");
@@ -87,7 +85,7 @@ export default function AlertsPage() {
         if (controller.signal.aborted) return;
         setLabs(labsPage.items);
         setDevices(devicesPage.items);
-        setRuleNames(new Map(rulesPage.items.map((r) => [r.id, r.name])));
+        setRules(new Map(rulesPage.items.map((r) => [r.id, r])));
       })
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === "AbortError") return;
@@ -179,7 +177,8 @@ export default function AlertsPage() {
         <div>
           <h1>Alerts</h1>
           <p className="page-sub">
-            Automatic warnings when a computer crosses a CPU, memory, disk, or offline limit.
+            LabGuard opens an alert when a computer crosses a limit, and clears it when the computer
+            recovers. Offline computers are checked every 30 seconds.
           </p>
         </div>
         {canMutate(auth.user) && (
@@ -191,7 +190,7 @@ export default function AlertsPage() {
               title={canSweep ? "Check if any computer stopped checking in" : "Choose a lab below first to check its computers."}
               onClick={() => void runSweep()}
             >
-              {sweepBusy ? "Checking…" : "Check for Offline PCs Now"}
+              {sweepBusy ? "Checking…" : "Check for offline PCs now"}
             </button>
           </div>
         )}
@@ -230,14 +229,12 @@ export default function AlertsPage() {
       )}
       {state === "ok" && (
         <>
-          <div className="summary-row" aria-label="Alert state summary">
-            {ALERT_STATES.map((s) => (
-              <div className="summary-cell" key={s}>
-                <div className="count num">{counts[s] ?? 0}</div>
-                <div className="label">{STATE_LABEL[s]}</div>
-              </div>
-            ))}
-          </div>
+          <SummaryStrip
+            label="Filter alerts by state"
+            items={stateItems(counts)}
+            active={stateFilter}
+            onPick={setStateFilter}
+          />
 
           <div className="filters">
             <div className="field">
@@ -263,10 +260,10 @@ export default function AlertsPage() {
             </div>
             <div className="field">
               <span>
-                <label htmlFor="device">Device</label>
+                <label htmlFor="device">Computer</label>
               </span>
               <select id="device" value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
-                <option value="">All devices</option>
+                <option value="">All computers</option>
                 {devices.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.hostname}
@@ -280,7 +277,7 @@ export default function AlertsPage() {
               </span>
               <select id="rule" value={ruleId} onChange={(e) => setRuleId(e.target.value)}>
                 <option value="">All rules</option>
-                {Array.from(ruleNames.entries()).map(([id, name]) => (
+                {Array.from(rules.values()).map(({ id, name }) => (
                   <option key={id} value={id}>
                     {name}
                   </option>
@@ -324,11 +321,18 @@ export default function AlertsPage() {
           </div>
 
           {rows.length === 0 ? (
-            <div className="panel">
-              <p>{filtered ? "No alerts match these filters." : "No alerts exist."}</p>
-              {filtered && (
-                <p className="muted">Clear a filter to see more alerts.</p>
-              )}
+            <div className="panel empty">
+              <p>{filtered ? "No alerts match these filters." : "No alerts so far."}</p>
+              <p className="muted">
+                {filtered ? (
+                  "Clear a filter to see more alerts."
+                ) : (
+                  <>
+                    Limits are set in <Link href="/alert-rules">Alert rules</Link>. Without a rule,
+                    nothing raises an alert.
+                  </>
+                )}
+              </p>
             </div>
           ) : (
             <div className="table-wrap">
@@ -338,8 +342,8 @@ export default function AlertsPage() {
                     <th scope="col">State</th>
                     <th scope="col">Severity</th>
                     <th scope="col">Rule</th>
-                    <th scope="col">Device</th>
-                    <th scope="col">Triggered</th>
+                    <th scope="col">Computer</th>
+                    <th scope="col">Reading</th>
                     <th scope="col">Opened</th>
                   </tr>
                 </thead>
@@ -356,14 +360,14 @@ export default function AlertsPage() {
                           {SEVERITY_LABEL[alert.severity] ?? alert.severity}
                         </span>
                       </td>
-                      <td>{ruleNames.get(alert.rule_id) ?? shortId(alert.rule_id)}</td>
+                      <td>{rules.get(alert.rule_id)?.name ?? shortId(alert.rule_id)}</td>
                       <td>
                         <Link href={`/devices/${alert.device_id}`}>
                           {deviceName(alert.device_id)}
                         </Link>
                       </td>
                       <td className="num">
-                        {alert.triggered_value === null ? "—" : alert.triggered_value}
+                        {formatReading(alert.triggered_value, rules.get(alert.rule_id)?.metric)}
                       </td>
                       <td>
                         <Link href={`/alerts/${alert.id}`}>{formatTime(alert.opened_at)}</Link>

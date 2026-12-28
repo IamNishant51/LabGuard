@@ -101,6 +101,19 @@ Record date, context, decision, and consequences for new decisions.
 - Transport: `LABGUARD_COOKIE_SECURE=1` enables the `Secure` cookie flag. Default stays off so the confirmed plain-HTTP LAN pilot can sign in; TLS deployments must set it. This is the M9 item that needs no TLS termination in the repo.
 - Consequences: an admin can now operate the full MVP from the dashboard (create lab → register device → issue token → run agent → alerts/incidents → reports), and account changes are auditable. Remaining M9 work is environmental: TLS termination, backups/restore rehearsal, retention policy approval, and the physical pilot.
 
+## ADR-015: LAN test mode, automatic offline check, request queue
+- The API process runs the presence sweep itself every 30 s (`LABGUARD_PRESENCE_SWEEP_SECONDS`, minimum 5, `0` turns it off). This replaces the "no scheduler" position in ADR-011: a silent PC sends nothing, so without a timer "PC offline" alerts appeared only after a button press. It assumes one API process, like the throttles in ADR-007.
+- A lab-wide presence rule now applies only to devices in its own lab. A sweep over several labs used to apply it to all of them.
+- At most 12 API requests run at once and the rest wait (`ConcurrencyLimitMiddleware`). A request holds its database connection while it waits for a worker thread, so 60 simultaneous heartbeats exhausted the 15-connection pool and stalled for over 30 s. After the change, 360 of 360 heartbeats (60 simulated PCs, 6 rounds, SQLite, one laptop) succeeded, the slowest in 1.8 s.
+- `start-lan.bat` runs a production build with its own SQLite file (`labguard-lan.db`), no demo data and no demo sign-in. The plain-HTTP limit from earlier decisions still applies.
+- Lab PCs can run a PyInstaller build of the agent (`agent/build-kit.ps1`). It holds no key; each PC gets its own at connect time.
+
+## ADR-016: React 19, Tailwind and shadcn/ui for the landing page
+- The landing page uses shadcn/ui components, copied into `apps/web/components/ui`. They need Tailwind CSS 4 and are written for React 19, so the web app moved from React 18.3 to 19.3.
+- The console does not use Tailwind. The page reset is left out, `globals.css` moved into the `base` layer, and landing tokens have their own names. Computed styles and screenshots of 14 console pages at two sizes were identical before and after.
+- Magic UI's Terminal was planned but not used: it needs an animation library, hides its text until it animates, and ignores reduced motion. A plain `<pre>` replaces it.
+- New runtime packages: `radix-ui`, `lucide-react`, `class-variance-authority`, `cn`. Everything is bundled, so the page needs no internet.
+
 ## Open decisions
 - Actual lab OS/version and PC count.
 - Internal LAN versus cloud.

@@ -2,6 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { MenuIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { api, type UserOut } from "../lib/api";
 
 let inflightAuth: Promise<UserOut | null> | null = null;
@@ -37,109 +47,40 @@ export function useAuthStatus() {
   return { user, isLoggedIn: Boolean(user), loaded };
 }
 
-export function LandingNavAuth() {
+/** Main page action: "Open Console" when signed in, otherwise "Sign In". */
+export function LandingHeroAuth({ compact = false }: { compact?: boolean }) {
   const { isLoggedIn, loaded } = useAuthStatus();
+  const signedIn = loaded && isLoggedIn;
 
   return (
-    <div className="apple-nav-actions">
-      {/* If logged in -> show Console; if not logged in -> show Sign In */}
-      {loaded && isLoggedIn ? (
-        <Link
-          href="/dashboard"
-          className="apple-btn-primary apple-btn-primary-compact"
-        >
-          Open Console
-        </Link>
-      ) : (
-        <Link
-          href="/login"
-          className="apple-btn-primary apple-btn-primary-compact"
-        >
-          Sign In
-        </Link>
-      )}
-
-      {/* Mobile Hamburger Drawer using semantic details/summary */}
-      <details className="apple-mobile-menu">
-        <summary
-          className="apple-mobile-menu-trigger"
-          aria-label="Toggle navigation menu"
-        >
-          <span className="apple-hamburger-bar" />
-          <span className="apple-hamburger-bar" />
-          <span className="apple-hamburger-bar" />
-        </summary>
-        <div className="apple-mobile-dropdown">
-          <a href="#overview" className="apple-mobile-dropdown-link">
-            Overview
-          </a>
-          <a href="#telemetry" className="apple-mobile-dropdown-link">
-            What It Checks
-          </a>
-          <a href="#privacy" className="apple-mobile-dropdown-link">
-            Student Privacy
-          </a>
-          <a href="#alerts" className="apple-mobile-dropdown-link">
-            How It Works
-          </a>
-          <a href="#specs" className="apple-mobile-dropdown-link">
-            Supported PCs
-          </a>
-          <Link href="/guide" className="apple-mobile-dropdown-link">
-            Staff Help Guide
-          </Link>
-          <div className="apple-mobile-dropdown-divider" />
-          {loaded && isLoggedIn ? (
-            <Link
-              href="/dashboard"
-              className="apple-btn-primary"
-              style={{
-                width: "100%",
-                marginTop: "4px",
-                boxSizing: "border-box",
-              }}
-            >
-              Open Console
-            </Link>
-          ) : (
-            <Link
-              href="/login"
-              className="apple-btn-primary"
-              style={{
-                width: "100%",
-                marginTop: "4px",
-                boxSizing: "border-box",
-              }}
-            >
-              Sign In
-            </Link>
-          )}
-        </div>
-      </details>
-    </div>
+    <Button asChild size={compact ? "sm" : "default"}>
+      <Link href={signedIn ? "/dashboard" : "/login"}>{signedIn ? "Open Console" : "Sign In"}</Link>
+    </Button>
   );
 }
 
-export function LandingHeroAuth() {
-  const { isLoggedIn, loaded } = useAuthStatus();
-
+/** Nav action plus the small-screen menu. */
+export function LandingNavAuth({ links }: { links: [label: string, href: string][] }) {
   return (
-    <div className="apple-cta-group apple-hero-reveal">
-      {loaded && isLoggedIn ? (
-        <Link href="/dashboard" className="apple-btn-primary">
-          Open Console
-        </Link>
-      ) : (
-        <Link href="/login" className="apple-btn-primary">
-          Sign In to Console
-        </Link>
-      )}
-      <a href="#alerts" className="apple-btn-secondary-pill">
-        How It Works
-      </a>
-      <Link href="/guide" className="apple-text-link">
-        Staff Help Guide <span aria-hidden="true">→</span>
-      </Link>
+    <div className="lp-nav-actions">
+      <LandingHeroAuth compact />
+      <Sheet>
+        <SheetTrigger className="lp-menu-button" aria-label="Menu">
+          <MenuIcon size={22} />
+        </SheetTrigger>
+        <SheetContent side="top" className="lp-portal lp-menu" aria-describedby={undefined}>
+          <SheetHeader>
+            <SheetTitle>LabGuard</SheetTitle>
+          </SheetHeader>
+          <nav aria-label="Page sections">
+            {links.map(([label, href]) => (
+              <SheetClose asChild key={href}>
+                <a href={href}>{label}</a>
+              </SheetClose>
+            ))}
+          </nav>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

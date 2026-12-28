@@ -2,11 +2,30 @@
  *
  * Sessions are HttpOnly cookies set by POST /api/v1/auth/login, so every
  * request uses `credentials: "include"`. No tokens ever touch localStorage.
- * The API base URL is deployment configuration (not a secret) and keeps the
- * M1 convention `NEXT_PUBLIC_API_BASE`, defaulting to localhost:8000.
+ * The API base URL is `NEXT_PUBLIC_API_BASE` when set. Otherwise it is port
+ * 8000 on whatever host this page was opened from, so the same build works at
+ * http://localhost:3000 and http://<server-lan-ip>:3000 and the SameSite=Lax
+ * session cookie always stays on one host.
  */
 
-export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
+export const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE ??
+  (typeof window === "undefined"
+    ? "http://localhost:8000"
+    : `${window.location.protocol}//${window.location.hostname}:8000`);
+
+/** Address a lab PC's agent must use. An admin browsing on the server itself
+ *  sees "localhost", which would be wrong on any other PC, so the launcher's
+ *  LAN address wins there. */
+export function agentServerUrl(): string {
+  const lanHost = process.env.NEXT_PUBLIC_LAN_HOST;
+  const url = new URL(API_BASE);
+  if (lanHost && (url.hostname === "localhost" || url.hostname === "127.0.0.1")) {
+    url.hostname = lanHost;
+  }
+  return url.origin;
+}
+
 const REQUEST_TIMEOUT_MS = 30_000;
 
 export interface UserOut {
@@ -231,7 +250,15 @@ async function request<T>(
   } catch {
     parsed = null;
   }
-  if (!res.ok) throw toApiError(res.status, parsed);
+  if (!res.ok) {
+    // An expired or revoked session mid-visit: go back to sign-in instead of
+    // leaving stale data on screen. /auth/* callers handle 401 themselves.
+    if (res.status === 401 && !path.startsWith("/api/v1/auth/")) {
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full reload drops all stale state
+      window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+    }
+    throw toApiError(res.status, parsed);
+  }
   return parsed as T;
 }
 
@@ -336,6 +363,7 @@ export const api = {
       lab_id?: string;
       q?: string;
       is_active?: boolean;
+      status?: string;
       page?: number;
       page_size?: number;
     },
@@ -647,6 +675,13 @@ export function parseServerTime(value: string | null): number | null {
   const stamped = /[zZ]|[+-]\d{2}:?\d{2}$/.test(value) ? value : `${value}Z`;
   const ms = Date.parse(stamped);
   return Number.isNaN(ms) ? null : ms;
+}
+
+/** Local date and time for a server timestamp; "—" when absent. */
+export function formatTime(value: string | null): string {
+  const ms = parseServerTime(value);
+  if (ms === null) return value ?? "—";
+  return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
 /** Compact relative age, e.g. "45s ago", "12m ago", "3h ago". */

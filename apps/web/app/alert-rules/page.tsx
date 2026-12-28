@@ -20,12 +20,6 @@ import { SEVERITY_LABEL, canMutate, rowSpine, severityBadge, shortId } from "../
 const TABLE_PAGE_SIZE = 25;
 const NAME_PAGE_SIZE = 100;
 
-function formatTime(value: string): string {
-  const ms = Date.parse(value.endsWith("Z") ? value : `${value}Z`);
-  if (Number.isNaN(ms)) return value;
-  return new Date(ms).toLocaleString();
-}
-
 function formatThreshold(metric: string, threshold: number): string {
   return metric === "presence" ? `${threshold}s` : `${threshold}%`;
 }
@@ -75,6 +69,13 @@ interface RuleForm {
   severity: string;
   isEnabled: boolean;
 }
+
+const METRIC_SHORT: Record<string, string> = {
+  cpu: "CPU",
+  memory: "Memory",
+  disk: "Disk",
+  presence: "No check-in",
+};
 
 const METRIC_LABEL: Record<string, string> = {
   cpu: "CPU Usage (%)",
@@ -774,7 +775,7 @@ export default function AlertRulesPage() {
 
           {rows.length === 0 ? (
             <div className="panel">
-              <p>{filtered ? "No rules match these filters." : "No alert rules exist."}</p>
+              <p>{filtered ? "No rules match these filters." : "No alert rules yet. Without a rule, nothing raises an alert."}</p>
               {filtered && <p className="muted">Clear a filter to see more rules.</p>}
             </div>
           ) : (
@@ -785,12 +786,10 @@ export default function AlertRulesPage() {
                     <th scope="col">Name</th>
                     <th scope="col">Lab</th>
                     <th scope="col">Scope</th>
-                    <th scope="col">Metric</th>
-                    <th scope="col">Threshold</th>
+                    <th scope="col">Alert when</th>
                     <th scope="col">Severity</th>
-                    <th scope="col">Samples</th>
+                    <th scope="col">Checks in a row</th>
                     <th scope="col">State</th>
-                    <th scope="col">Updated</th>
                     {mutable && <th scope="col">Actions</th>}
                   </tr>
                 </thead>
@@ -800,10 +799,10 @@ export default function AlertRulesPage() {
                       <td>{rule.name}</td>
                       <td>{labName(rule.lab_id)}</td>
                       <td>{deviceName(rule.device_id)}</td>
-                      <td>
-                        {rule.metric} {rule.operator}
+                      <td className="num">
+                        {METRIC_SHORT[rule.metric] ?? rule.metric} over{" "}
+                        {formatThreshold(rule.metric, rule.threshold)}
                       </td>
-                      <td className="num">{formatThreshold(rule.metric, rule.threshold)}</td>
                       <td>
                         <span className={severityBadge(rule.severity)}>
                           {SEVERITY_LABEL[rule.severity] ?? rule.severity}
@@ -811,7 +810,6 @@ export default function AlertRulesPage() {
                       </td>
                       <td className="num">{rule.consecutive_samples}</td>
                       <td>{rule.is_enabled ? "Enabled" : "Disabled"}</td>
-                      <td>{formatTime(rule.updated_at)}</td>
                       {mutable && (
                         <td>
                           <button
@@ -825,7 +823,6 @@ export default function AlertRulesPage() {
                           <button
                             type="button"
                             className="ghost"
-                            aria-pressed={rule.is_enabled}
                             disabled={togglingId !== null || saving}
                             onClick={() => void toggleEnabled(rule)}
                           >

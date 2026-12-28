@@ -4,10 +4,10 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "LabGuard • Collegiate Lab Operations",
+    default: "LabGuard",
     template: "%s • LabGuard",
   },
-  description: "Collegiate computer lab and workstation fleet monitoring console.",
+  description: "See which college lab computers are working, delayed or offline.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

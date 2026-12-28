@@ -5,11 +5,15 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRequireAuth } from "../../../components/TopBar";
 import { SkeletonDetail, SkeletonTable, SkeletonText } from "../../../components/Skeletons";
-import { ApiError, SEVERITIES, api, type AlertOut, type IncidentDetailOut, type IncidentUpdate } from "../../../lib/api";
+import {
+  ApiError, SEVERITIES, api, type AlertOut, type AlertRuleOut, type IncidentDetailOut, type IncidentUpdate,
+  formatTime,
+} from "../../../lib/api";
 import {
   SEVERITY_LABEL,
   STATE_LABEL,
   canMutate,
+  formatReading,
   conflictMessage,
   severityBadge,
   shortId,
@@ -22,17 +26,7 @@ type LoadState =
   | { kind: "not-found" }
   | { kind: "error"; message: string };
 
-function formatTime(value: string | null): string {
-  if (value === null) return "—";
-  const ms = Date.parse(value.endsWith("Z") ? value : `${value}Z`);
-  if (Number.isNaN(ms)) return value;
-  return new Date(ms).toLocaleString();
-}
-
-function alertLabel(a: AlertOut): string {
-  const value = a.triggered_value === null ? "no value" : a.triggered_value;
-  return `${STATE_LABEL[a.state] ?? a.state} · ${SEVERITY_LABEL[a.severity] ?? a.severity} · ${value} · ${formatTime(a.opened_at)}`;
-}
+type AlertContext = { rules: Map<string, AlertRuleOut>; hosts: Map<string, string> };
 
 export default function IncidentDetailPage() {
   const params = useParams<{ id: string }>();
@@ -48,6 +42,7 @@ export default function IncidentDetailPage() {
   const [candidates, setCandidates] = useState<AlertOut[]>([]);
   const [candidatesState, setCandidatesState] = useState<"idle" | "loading" | "error">("idle");
   const [candidateId, setCandidateId] = useState("");
+  const [context, setContext] = useState<AlertContext>({ rules: new Map(), hosts: new Map() });
   const [showEdit, setShowEdit] = useState(false);
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
@@ -94,6 +89,28 @@ export default function IncidentDetailPage() {
     void load(controller.signal, ++requestId.current);
   }, [load]);
 
+  // Rule and computer names for the alerts here; ids stay readable without them.
+  const labId = incident?.lab_id;
+  useEffect(() => {
+    if (labId === undefined) return;
+    const controller = new AbortController();
+    const query = { lab_id: labId, page: 1, page_size: 100 };
+    Promise.all([api.alertRules(query, controller.signal), api.devices(query, controller.signal)])
+      .then(([rules, devices]) =>
+        setContext({
+          rules: new Map(rules.items.map((r) => [r.id, r])),
+          hosts: new Map(devices.items.map((d) => [d.id, d.hostname])),
+        })
+      )
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [labId]);
+
+  const hostName = (a: AlertOut) => context.hosts.get(a.device_id) ?? shortId(a.device_id);
+  const ruleName = (a: AlertOut) => context.rules.get(a.rule_id)?.name ?? shortId(a.rule_id);
+  const reading = (a: AlertOut) =>
+    formatReading(a.triggered_value, context.rules.get(a.rule_id)?.metric);
+
   const attachedIds = useMemo(
     () => new Set((incident?.alerts ?? []).map((a) => a.id)),
     [incident]
@@ -104,7 +121,12 @@ export default function IncidentDetailPage() {
     setShowAttach(true);
     setCandidatesState("loading");
     try {
-      const page = await api.alerts({ lab_id: incident.lab_id, page: 1, page_size: 100 });
+      const page = await api.alerts({
+        lab_id: incident.lab_id,
+        unattached: true,
+        page: 1,
+        page_size: 100,
+      });
       setCandidates(page.items.filter((a) => !attachedIds.has(a.id)));
       setCandidateId("");
       setCandidatesState("idle");
@@ -169,7 +191,7 @@ export default function IncidentDetailPage() {
         setActionMessage("Resolution notes must be at most 2000 characters.");
         return;
       }
-      if (!window.confirm("Resolve this incident? This is terminal.")) return;
+      if (!window.confirm("Close this incident? You cannot reopen it.")) return;
     }
     setActing(true);
     setActionMessage("");
@@ -222,7 +244,7 @@ export default function IncidentDetailPage() {
       </div>
     );
 
-  if (state.kind === "loading" || incident === null) {
+  if (state.kind === "loading" || (state.kind === "ok" && incident === null)) {
     return (
       <div className="fade-in">
         <p className="crumb">
@@ -244,11 +266,11 @@ export default function IncidentDetailPage() {
         </p>
       </div>
     );
-  if (state.kind === "error")
+  if (state.kind === "error" || incident === null)
     return (
       <div className="box" role="alert">
         <p>Could not load incident.</p>
-        <p className="muted">{state.message}</p>
+        <p className="muted">{state.kind === "error" ? state.message : ""}</p>
         <button type="button" className="ghost" onClick={refresh}>
           Retry
         </button>
@@ -309,16 +331,16 @@ export default function IncidentDetailPage() {
         <div className="row-actions">
           {canAck && (
             <button type="button" className="primary" disabled={acting} onClick={() => void mutate("acknowledge")}>
-              Mark as Seen (Acknowledge)
+              Acknowledge
             </button>
           )}
           {active && (
             <button type="button" className="ghost" disabled={acting} onClick={() => void openAttach()}>
-              Attach Alert
+              Attach alert
             </button>
           )}
           <button type="button" className="ghost" disabled={acting} onClick={() => void openEdit()}>
-            Edit Details
+            Edit details
           </button>
         </div>
       )}
@@ -327,7 +349,7 @@ export default function IncidentDetailPage() {
         <div className="panel">
           <div className="field">
             <span>
-              <label htmlFor="edit-title">Title (1–200 chars)</label>
+              <label htmlFor="edit-title">Title</label>
             </span>
             <input
               id="edit-title"
@@ -339,7 +361,7 @@ export default function IncidentDetailPage() {
           </div>
           <div className="field">
             <span>
-              <label htmlFor="edit-description">Description (optional, ≤2000 chars)</label>
+              <label htmlFor="edit-description">Description (optional)</label>
             </span>
             <textarea
               id="edit-description"
@@ -366,7 +388,7 @@ export default function IncidentDetailPage() {
             </select>
           </div>
           <div className="row-actions">
-            <button type="button" disabled={acting} onClick={() => void saveEdit()}>
+            <button type="button" className="primary" disabled={acting} onClick={() => void saveEdit()}>
               Save changes
             </button>
             <button type="button" className="ghost" onClick={() => setShowEdit(false)}>
@@ -395,7 +417,7 @@ export default function IncidentDetailPage() {
                 <option value="">Choose an alert…</option>
                 {candidates.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {alertLabel(a)}
+                    {`${hostName(a)} · ${ruleName(a)} · ${reading(a)} · ${STATE_LABEL[a.state] ?? a.state} · ${formatTime(a.opened_at)}`}
                   </option>
                 ))}
               </select>
@@ -404,6 +426,7 @@ export default function IncidentDetailPage() {
           <div className="row-actions">
             <button
               type="button"
+              className="primary"
               disabled={acting || candidateId === ""}
               onClick={() => void mutate("attach")}
             >
@@ -420,7 +443,7 @@ export default function IncidentDetailPage() {
         <div className="panel">
           <div className="field">
             <span>
-              <label htmlFor="resolution-notes">Resolution notes (optional, ≤2000 chars)</label>
+              <label htmlFor="resolution-notes">How was it fixed? (optional)</label>
             </span>
             <textarea
               id="resolution-notes"
@@ -432,7 +455,7 @@ export default function IncidentDetailPage() {
           </div>
           <div className="row-actions">
             <button type="button" className="primary" disabled={acting} onClick={() => void mutate("resolve")}>
-              Close &amp; Resolve Ticket
+              Resolve incident
             </button>
           </div>
         </div>
@@ -452,7 +475,9 @@ export default function IncidentDetailPage() {
               <tr>
                 <th scope="col">State</th>
                 <th scope="col">Severity</th>
-                <th scope="col">Triggered</th>
+                <th scope="col">Computer</th>
+                <th scope="col">Rule</th>
+                <th scope="col">Reading</th>
                 <th scope="col">Opened</th>
                 <th scope="col">Detail</th>
               </tr>
@@ -470,7 +495,11 @@ export default function IncidentDetailPage() {
                       {SEVERITY_LABEL[a.severity] ?? a.severity}
                     </span>
                   </td>
-                  <td className="num">{a.triggered_value === null ? "—" : a.triggered_value}</td>
+                  <td className="mono">
+                    <Link href={`/devices/${a.device_id}`}>{hostName(a)}</Link>
+                  </td>
+                  <td>{ruleName(a)}</td>
+                  <td className="num">{reading(a)}</td>
                   <td>{formatTime(a.opened_at)}</td>
                   <td>
                     <Link href={`/alerts/${a.id}`}>Open</Link>

@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRequireAuth } from "../../components/TopBar";
+import SummaryStrip, { statusItems } from "../../components/SummaryStrip";
 import { SkeletonCards, SkeletonTable } from "../../components/Skeletons";
 import {
   ApiError,
@@ -18,26 +20,37 @@ import { canMutate, rowSpine } from "../../lib/lifecycle";
 const TABLE_PAGE_SIZE = 25;
 const REFRESH_MS = 30_000;
 
-type StatusFilter = "all" | DeviceStatus;
+type StatusFilter = "" | DeviceStatus;
 
 function statusOf(device: DeviceOut, nowMs: number): DeviceStatus {
   return deviceStatus(parseServerTime(device.last_seen_at), nowMs);
 }
 
 export default function DevicesPage() {
+  return (
+    <Suspense fallback={null}>
+      <DevicesView />
+    </Suspense>
+  );
+}
+
+function DevicesView() {
   const auth = useRequireAuth();
+  // The overview links here with ?status= and ?lab= already chosen.
+  const params = useSearchParams();
   const [labs, setLabs] = useState<LabOut[]>([]);
-  const [labId, setLabId] = useState("");
+  const [labId, setLabId] = useState(params.get("lab") ?? "");
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<"" | "true" | "false">("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(() => {
+    const wanted = params.get("status") ?? "";
+    return wanted in STATUS_LABEL ? (wanted as DeviceStatus) : "";
+  });
   const [page, setPage] = useState(1);
 
   const [rows, setRows] = useState<DeviceOut[]>([]);
   const [total, setTotal] = useState(0);
-  const [inventory, setInventory] = useState<DeviceOut[]>([]);
-  const [inventoryTotal, setInventoryTotal] = useState(0);
   const [counts, setCounts] = useState<Record<DeviceStatus, number>>({
     online: 0,
     stale: 0,
@@ -87,6 +100,7 @@ export default function DevicesPage() {
               q: debouncedQuery || undefined,
               is_active:
                 activeFilter === "" ? undefined : activeFilter === "true",
+              status: statusFilter || undefined,
               page,
               page_size: TABLE_PAGE_SIZE,
             },
@@ -98,8 +112,6 @@ export default function DevicesPage() {
         setLabs(labsPage.items);
         setRows(table.items);
         setTotal(table.total);
-        setInventory(table.items);
-        setInventoryTotal(summary.devices.total);
         setCounts({
           online: summary.devices.online,
           stale: summary.devices.stale,
@@ -116,7 +128,7 @@ export default function DevicesPage() {
         setState("error");
       }
     },
-    [labId, debouncedQuery, activeFilter, page, refreshKey]
+    [labId, debouncedQuery, activeFilter, statusFilter, page, refreshKey]
   );
 
   const runLoad = useCallback(() => {
@@ -137,22 +149,6 @@ export default function DevicesPage() {
     };
   }, [auth.state, runLoad]);
 
-  const statusRows = useMemo(() => {
-    if (statusFilter === "all") return null;
-    const needle = debouncedQuery.toLowerCase();
-    return inventory.filter((device) => {
-      if (statusOf(device, nowMs) !== statusFilter) return false;
-      if (
-        needle &&
-        !device.hostname.toLowerCase().includes(needle) &&
-        !(device.display_name ?? "").toLowerCase().includes(needle)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [statusFilter, inventory, nowMs, debouncedQuery]);
-
   async function registerDevice(event: React.FormEvent) {
     event.preventDefault();
     setRegError("");
@@ -172,7 +168,7 @@ export default function DevicesPage() {
       setRegHostname("");
       setRegDisplayName("");
       setRegCreatedId(created.id);
-      setRegMessage(`Registered ${created.hostname}. Issue its enrollment token next.`);
+      setRegMessage(`${created.hostname} added. Next, connect it:`);
       setRefreshKey((key) => key + 1);
     } catch (err) {
       setRegError(err instanceof Error ? err.message : "Could not register the device.");
@@ -191,19 +187,15 @@ export default function DevicesPage() {
       </div>
     );
 
-  const visibleRows = statusRows ?? rows;
-  const visibleTotal = statusRows ? statusRows.length : total;
-  const totalPages = Math.max(1, Math.ceil(visibleTotal / TABLE_PAGE_SIZE));
-  const pageRows = statusRows
-    ? statusRows.slice((page - 1) * TABLE_PAGE_SIZE, page * TABLE_PAGE_SIZE)
-    : visibleRows;
+  const totalPages = Math.max(1, Math.ceil(total / TABLE_PAGE_SIZE));
+  const filtered =
+    query !== "" || labId !== "" || activeFilter !== "" || statusFilter !== "";
 
   return (
     <div className="fade-in">
-      <h1>Lab Computers</h1>
+      <h1>Computers</h1>
       <p className="page-sub">
-        All computers registered for monitoring. Status is based on each PC&apos;s last check-in
-        (Online within 2 min, Delayed 2–10 min, Offline over 10 min).
+        Every PC added to LabGuard. The time since its last check-in decides its status.
       </p>
 
       {state === "loading" && (
@@ -214,15 +206,18 @@ export default function DevicesPage() {
       )}
       {state === "error" && (
         <div className="box" role="alert">
-          <p>Could not load devices.</p>
+          <p>Could not load computers.</p>
           <p className="muted">{message}</p>
+          <button type="button" className="ghost" onClick={runLoad}>
+            Retry
+          </button>
         </div>
       )}
 
       {auth.user !== null && canMutate(auth.user) && (
         <details className="panel">
           <summary>
-            <strong>+ Add a Lab Computer</strong>
+            <strong>Add a lab computer</strong>
           </summary>
           <p className="muted">
             Step 1: Choose the lab and enter the computer&apos;s name (run <code>hostname</code> in
@@ -239,7 +234,7 @@ export default function DevicesPage() {
               <p>
                 {regMessage}{" "}
                 {regCreatedId !== "" && (
-                  <Link href={`/devices/${regCreatedId}`}>Open computer &amp; get setup key →</Link>
+                  <Link href={`/devices/${regCreatedId}`}>open its page to get the setup key</Link>
                 )}
               </p>
             </div>
@@ -293,32 +288,17 @@ export default function DevicesPage() {
 
       {state === "ok" && (
         <>
-          <div className="summary-row" aria-label="Device status summary">
-            <div className="summary-cell">
-              <div className="count num">{inventoryTotal}</div>
-              <div className="label">Total computers</div>
-            </div>
-            <div className="summary-cell cue-ok">
-              <div className="count num">{counts.online}</div>
-              <div className="label">Online</div>
-            </div>
-            <div className="summary-cell cue-warn">
-              <div className="count num">{counts.stale + counts.offline}</div>
-              <div className="label">Delayed / Offline</div>
-            </div>
-            <div className="summary-cell">
-              <div className="count num">{counts.never_seen}</div>
-              <div className="label">Not connected</div>
-            </div>
-          </div>
-          <p className="muted">
-            Status counts come from the server summary endpoint and remain exact for the selected lab.
-          </p>
+          <SummaryStrip
+            label="Filter computers by status"
+            items={statusItems(counts)}
+            active={statusFilter}
+            onPick={(key) => setStatusFilter(key as StatusFilter)}
+          />
 
           <div className="filters">
             <div className="field">
               <span>
-                <label htmlFor="q">Search computer</label>
+                <label htmlFor="q">Name or label</label>
               </span>
               <input
                 id="q"
@@ -350,7 +330,7 @@ export default function DevicesPage() {
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
               >
-                <option value="all">All statuses</option>
+                <option value="">All statuses</option>
                 {(Object.keys(STATUS_LABEL) as DeviceStatus[]).map((s) => (
                   <option key={s} value={s}>
                     {STATUS_LABEL[s]}
@@ -360,7 +340,7 @@ export default function DevicesPage() {
             </div>
             <div className="field">
               <span>
-                <label htmlFor="active">Account State</label>
+                <label htmlFor="active">Monitoring</label>
               </span>
               <select
                 id="active"
@@ -374,15 +354,34 @@ export default function DevicesPage() {
             </div>
           </div>
 
-          {statusFilter !== "all" && (
-            <p className="muted">
-              Status filtering runs over the currently loaded table page; other filters stay server-side.
-            </p>
-          )}
-
-          {pageRows.length === 0 ? (
-            <div className="panel">
-              <p>No devices match these filters.</p>
+          {rows.length === 0 ? (
+            <div className="panel empty">
+              {filtered ? (
+                <>
+                  <p>No computers match these filters.</p>
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => {
+                      setQuery("");
+                      setLabId("");
+                      setActiveFilter("");
+                      setStatusFilter("");
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p>No computers yet.</p>
+                  <p className="muted">
+                    {labs.length === 0
+                      ? "An admin has to create a lab first, on the Admin page."
+                      : "Open “Add a lab computer” above, choose a lab and type the PC's name."}
+                  </p>
+                </>
+              )}
             </div>
           ) : (
             <div className="table-wrap">
@@ -398,7 +397,7 @@ export default function DevicesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {pageRows.map((device) => {
+                  {rows.map((device) => {
                     const status = statusOf(device, nowMs);
                     return (
                       <tr key={device.id} className={rowSpine(status)}>
@@ -425,6 +424,12 @@ export default function DevicesPage() {
                             {status === "online" && <span className="pulse-dot" />}
                             {STATUS_LABEL[status]}
                           </span>
+                          {!device.is_active && (
+                            <>
+                              {" "}
+                              <span className="badge badge-disabled">Disabled</span>
+                            </>
+                          )}
                         </td>
                       </tr>
                     );
@@ -444,8 +449,8 @@ export default function DevicesPage() {
               Previous
             </button>
             <span>
-              Page {page} of {totalPages} · {visibleTotal} device
-              {visibleTotal === 1 ? "" : "s"}
+              Page {page} of {totalPages} · {total} computer
+              {total === 1 ? "" : "s"}
             </span>
             <button
               type="button"

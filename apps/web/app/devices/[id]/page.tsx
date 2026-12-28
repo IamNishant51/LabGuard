@@ -7,15 +7,16 @@ import TimeChart, { type ChartPoint } from "../../../components/TimeChart";
 import { useRequireAuth } from "../../../components/TopBar";
 import { SkeletonChart, SkeletonDetail, SkeletonText } from "../../../components/Skeletons";
 import {
-  API_BASE,
   ApiError,
   ageString,
+  agentServerUrl,
   api,
   parseServerTime,
   type DeviceOut,
   type EnrollmentTokenOut,
   type MetricOut,
 } from "../../../lib/api";
+import { copyToClipboard } from "../../../lib/clipboard";
 import { STATUS_LABEL, deviceStatus } from "../../../lib/status";
 import { canMutate } from "../../../lib/lifecycle";
 
@@ -31,6 +32,8 @@ type RangeKey = (typeof RANGES)[number]["key"];
 const HISTORY_PAGE_LIMIT = 500;
 const HISTORY_MAX_PAGES = 5;
 const REFRESH_MS = 30_000;
+// While staff wait for a new PC to connect, check more often.
+const WAITING_REFRESH_MS = 5_000;
 
 type LoadState =
   | { kind: "loading" }
@@ -135,6 +138,7 @@ export default function DeviceDetailPage() {
     [id, range]
   );
 
+  const waiting = token !== null;
   const runLoad = useCallback(() => {
     pollController.current?.abort();
     const controller = new AbortController();
@@ -145,13 +149,13 @@ export default function DeviceDetailPage() {
   useEffect(() => {
     if (auth.state !== "ok") return;
     runLoad();
-    const timer = setInterval(runLoad, REFRESH_MS);
+    const timer = setInterval(runLoad, waiting ? WAITING_REFRESH_MS : REFRESH_MS);
     return () => {
       requestId.current += 1;
       pollController.current?.abort();
       clearInterval(timer);
     };
-  }, [auth.state, runLoad]);
+  }, [auth.state, runLoad, waiting]);
 
   const cpuPoints = useMemo<ChartPoint[]>(
     () =>
@@ -195,29 +199,31 @@ export default function DeviceDetailPage() {
         <p className="muted">{auth.message}</p>
       </div>
     );
-  if (state.kind === "loading") return <p>Loading device…</p>;
   if (state.kind === "not-found")
     return (
       <div className="panel">
-        <h1>Device not found</h1>
+        <h1>Computer not found</h1>
         <p className="muted">
-          This device does not exist or your account may not see it.{" "}
-          <Link href="/devices">Back to devices</Link>
+          It may not exist, or your account may not have access to its lab.{" "}
+          <Link href="/devices">Back to computers</Link>
         </p>
       </div>
     );
   if (state.kind === "error")
     return (
       <div className="box" role="alert">
-        <p>Could not load this device.</p>
+        <p>Could not load this computer.</p>
         <p className="muted">{state.message}</p>
+        <button type="button" className="ghost" onClick={runLoad}>
+          Retry
+        </button>
       </div>
     );
-  if (device === null) {
+  if (state.kind === "loading" || device === null) {
     return (
       <div className="fade-in">
         <p className="crumb">
-          <Link href="/devices">Devices</Link> / Workstation Profile
+          <Link href="/devices">Computers</Link>
         </p>
         <SkeletonText width="280px" height="28px" className="mb" />
         <SkeletonDetail />
@@ -244,7 +250,7 @@ export default function DeviceDetailPage() {
   }
 
   async function revokeToken() {
-    if (!window.confirm("Revoke every active agent credential for this device?")) return;
+    if (!window.confirm("Revoke this computer's key? It stops reporting until you set it up again with a new key.")) return;
     setCredError("");
     setCredMessage("");
     setCredBusy(true);
@@ -253,8 +259,8 @@ export default function DeviceDetailPage() {
       setToken(null);
       setCredMessage(
         result.revoked === 0
-          ? "No active credentials to revoke."
-          : `Revoked ${result.revoked} credential${result.revoked === 1 ? "" : "s"}.`
+          ? "This computer has no active key."
+          : "Key revoked. This computer can no longer report."
       );
     } catch (err) {
       setCredError(err instanceof Error ? err.message : "Could not revoke credentials.");
@@ -266,7 +272,7 @@ export default function DeviceDetailPage() {
   async function toggleActive() {
     if (
       currentDevice.is_active &&
-      !window.confirm("Deactivate this device? Its agent stops reporting.")
+      !window.confirm("Disable this computer? LabGuard ignores its readings until you enable it again.")
     ) {
       return;
     }
@@ -276,7 +282,7 @@ export default function DeviceDetailPage() {
     try {
       const updated = await api.updateDevice(id, { is_active: !currentDevice.is_active });
       setDevice(updated);
-      setCredMessage(updated.is_active ? "Device reactivated." : "Device deactivated.");
+      setCredMessage(updated.is_active ? "Computer enabled." : "Computer disabled.");
     } catch (err) {
       setCredError(err instanceof Error ? err.message : "Could not change the device state.");
     } finally {
@@ -306,19 +312,25 @@ export default function DeviceDetailPage() {
 
   async function copyText(text: string, label: string) {
     try {
-      await navigator.clipboard.writeText(text);
-      setCredMessage(`${label} copied to clipboard.`);
+      await copyToClipboard(text);
+      setCredError("");
+      setCredMessage(`${label} copied.`);
     } catch {
-      setCredError("Clipboard unavailable; select and copy the text manually.");
+      setCredError("This browser blocked copying. Select the text and press Ctrl+C.");
     }
   }
 
+  const server = agentServerUrl();
+  const serverIsLocal = /\/\/(localhost|127\.)/.test(server);
   const windowsCmd = token
-    ? `cd agent\n$env:LABGUARD_API_BASE_URL='${API_BASE.replaceAll("'", "''")}'\n$env:LABGUARD_AGENT_TOKEN='${token.token.replaceAll("'", "''")}'\n.venv\\Scripts\\python -m labguard_agent`
+    ? `$env:LABGUARD_API_BASE_URL='${server}'; $env:LABGUARD_AGENT_TOKEN='${token.token}'; powershell -ExecutionPolicy Bypass -File .\\connect.ps1`
     : "";
   const ubuntuCmd = token
-    ? `cd agent\nexport LABGUARD_API_BASE_URL="${API_BASE}"\nexport LABGUARD_AGENT_TOKEN="${token.token}"\n.venv/bin/python -m labguard_agent`
+    ? `LABGUARD_API_BASE_URL='${server}' LABGUARD_AGENT_TOKEN='${token.token}' bash ./connect.sh`
     : "";
+  const connected =
+    token !== null &&
+    (parseServerTime(device.last_seen_at) ?? 0) > (parseServerTime(token.issued_at) ?? 0);
 
   return (
     <div className="fade-in">
@@ -331,13 +343,19 @@ export default function DeviceDetailPage() {
           {status === "online" && <span className="pulse-dot" />}
           {STATUS_LABEL[status]}
         </span>
+        {!device.is_active && (
+          <>
+            {" "}
+            <span className="badge badge-disabled">Disabled</span>
+          </>
+        )}
       </p>
 
       <div className="panel">
         <dl className="kv">
-          <dt>Computer Name</dt>
+          <dt>Computer name</dt>
           <dd className="mono"><strong>{device.hostname}</strong></dd>
-          <dt>Friendly Label</dt>
+          <dt>Label</dt>
           <dd>
             {editingName ? (
               <form className="row-actions" onSubmit={(e) => void saveDisplayName(e)}>
@@ -365,7 +383,7 @@ export default function DeviceDetailPage() {
                 {nameError !== "" && <span role="alert" className="muted">{nameError}</span>}
               </form>
             ) : (
-              <span className="row-actions">
+              <span className="row-actions mt0 mb0">
                 <span>{device.display_name ?? "—"}</span>
                 {auth.user !== null && canMutate(auth.user) && (
                   <button
@@ -383,7 +401,7 @@ export default function DeviceDetailPage() {
               </span>
             )}
           </dd>
-          <dt>Operating System</dt>
+          <dt>Operating system</dt>
           <dd>
             {device.platform ? <span className="platform-tag">{device.platform}</span> : "—"}
           </dd>
@@ -391,17 +409,15 @@ export default function DeviceDetailPage() {
           <dd className="mono">{device.agent_version ?? "—"}</dd>
           <dt>Last check-in</dt>
           <dd className="num">{ageString(parseServerTime(device.last_seen_at), nowMs)}</dd>
-          <dt>Status</dt>
-          <dd>{STATUS_LABEL[status]} (based on last check-in time)</dd>
         </dl>
       </div>
 
       {auth.user !== null && canMutate(auth.user) && (
         <div className="panel">
-          <h2 className="mt0">Connect This Computer (Agent Setup)</h2>
+          <h2 className="mt0">Connect this computer</h2>
           <p className="muted">
-            Generate a secret setup key and run the command below on this PC to start sending CPU,
-            memory, and disk readings every 30 seconds. Keys are shown only once for security.
+            Generate a setup key and use it on this PC. The PC then sends its CPU, memory and disk
+            readings every 30 seconds.
           </p>
           {credError !== "" && (
             <div className="box" role="alert">
@@ -413,43 +429,57 @@ export default function DeviceDetailPage() {
               <p>{credMessage}</p>
             </div>
           )}
-          {token !== null && (
+          {token !== null && connected && (
             <div className="box" role="status">
               <p>
-                <strong>Copy or run this now — the secret key will not be shown again.</strong>
+                <strong>Connected.</strong> {device.hostname} checked in with this key.
               </p>
-              <p className="mono pre-wrap" style={{ marginBottom: "8px" }}>{token.token}</p>
-              <div className="row-actions" style={{ marginBottom: "14px" }}>
-                <button type="button" className="ghost" onClick={() => void copyText(token.token, "Setup key")}>
-                  Copy Key Only
-                </button>
-              </div>
+            </div>
+          )}
+          {token !== null && !connected && (
+            <div className="panel">
+              <p className="mt0">
+                <strong>Copy this key now. It is shown only once.</strong>
+              </p>
+              <pre className="mono pre-wrap command">{token.token}</pre>
+              <button type="button" className="ghost" onClick={() => void copyText(token.token, "Setup key")}>
+                Copy key
+              </button>
 
-              <p style={{ margin: "0 0 6px" }}>
-                <strong>Windows (PowerShell)</strong> — paste inside the project folder on this PC:
-              </p>
-              <pre className="mono pre-wrap" style={{ background: "var(--inset)", padding: "10px", borderRadius: "6px", margin: "0 0 8px" }}>
-                {windowsCmd}
-              </pre>
-              <div className="row-actions" style={{ marginBottom: "14px" }}>
-                <button type="button" className="ghost" onClick={() => void copyText(windowsCmd, "Windows command")}>
-                  Copy Windows Command
-                </button>
-              </div>
+              {serverIsLocal && (
+                <p className="error-text">
+                  The address below only works on this PC. To connect other PCs, close LabGuard and
+                  start it with start-lan.bat.
+                </p>
+              )}
 
-              <p style={{ margin: "0 0 6px" }}>
-                <strong>Ubuntu / Linux (Terminal)</strong> — paste inside the project folder on this PC:
+              <h2>On a Windows PC</h2>
+              <ol className="steps">
+                <li>
+                  Copy the <code>LabGuard-Agent</code> folder to that PC and double-click{" "}
+                  <code>connect.bat</code>.
+                </li>
+                <li>
+                  Enter the server address <code>{server}</code>, then paste the key.
+                </li>
+              </ol>
+              <p>Or open PowerShell inside that folder and run this one line:</p>
+              <pre className="mono pre-wrap command">{windowsCmd}</pre>
+              <button type="button" className="ghost" onClick={() => void copyText(windowsCmd, "Windows command")}>
+                Copy Windows command
+              </button>
+
+              <h2>On an Ubuntu PC</h2>
+              <p>
+                Copy the project&apos;s <code>agent</code> folder to that PC, open a terminal in it
+                and run:
               </p>
-              <pre className="mono pre-wrap" style={{ background: "var(--inset)", padding: "10px", borderRadius: "6px", margin: "0 0 8px" }}>
-                {ubuntuCmd}
-              </pre>
-              <div className="row-actions">
-                <button type="button" className="ghost" onClick={() => void copyText(ubuntuCmd, "Ubuntu command")}>
-                  Copy Ubuntu Command
-                </button>
-              </div>
-              <p className="muted" style={{ fontSize: "12px", marginTop: "10px", marginBottom: 0 }}>
-                Running from another PC on the lab network? Replace <code>localhost</code> with this server&apos;s LAN IP address.
+              <pre className="mono pre-wrap command">{ubuntuCmd}</pre>
+              <button type="button" className="ghost" onClick={() => void copyText(ubuntuCmd, "Ubuntu command")}>
+                Copy Ubuntu command
+              </button>
+              <p className="muted" role="status">
+                Waiting for the first check-in from {device.hostname}…
               </p>
             </div>
           )}
@@ -460,7 +490,7 @@ export default function DeviceDetailPage() {
               disabled={credBusy}
               onClick={() => void issueToken()}
             >
-              Generate Setup Key
+              Generate setup key
             </button>
             <button
               type="button"
@@ -468,7 +498,7 @@ export default function DeviceDetailPage() {
               disabled={credBusy}
               onClick={() => void revokeToken()}
             >
-              Disconnect / Reset Key
+              Revoke key
             </button>
             <button
               type="button"
@@ -482,11 +512,11 @@ export default function DeviceDetailPage() {
         </div>
       )}
 
-      <h2>Current Hardware Readings</h2>
+      <h2>Current readings</h2>
       {latest === null ? (
         <div className="panel">
           <p className="muted">
-            Waiting for first check-in. Click <strong>Generate Setup Key</strong> above and run the command on this computer.
+            Waiting for first check-in. Click <strong>Generate setup key</strong> above and run the command on this computer.
           </p>
         </div>
       ) : (
@@ -561,9 +591,8 @@ export default function DeviceDetailPage() {
           </p>
         </div>
       ) : (
-        <>
+        <div className="chart-grid">
           <div className="panel">
-            <h2>CPU (%)</h2>
             <TimeChart
               title="CPU usage"
               unit="%"
@@ -572,7 +601,6 @@ export default function DeviceDetailPage() {
             />
           </div>
           <div className="panel">
-            <h2>Memory (%)</h2>
             <TimeChart
               title="Memory usage"
               unit="%"
@@ -581,7 +609,6 @@ export default function DeviceDetailPage() {
             />
           </div>
           <div className="panel">
-            <h2>Disk usage (%)</h2>
             {volumeLabels.length > 1 && (
               <div className="field mb">
                 <span>
@@ -607,7 +634,7 @@ export default function DeviceDetailPage() {
               emptyText="No disk samples for this volume in this range."
             />
           </div>
-        </>
+        </div>
       )}
     </div>
   );

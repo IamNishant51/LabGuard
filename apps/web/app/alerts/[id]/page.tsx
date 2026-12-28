@@ -5,11 +5,15 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRequireAuth } from "../../../components/TopBar";
 import { SkeletonDetail, SkeletonText } from "../../../components/Skeletons";
-import { ApiError, api, type AlertOut, type AlertRuleOut } from "../../../lib/api";
+import {
+  ApiError, api, type AlertOut, type AlertRuleOut, type DeviceOut,
+  formatTime,
+} from "../../../lib/api";
 import {
   SEVERITY_LABEL,
   STATE_LABEL,
   canMutate,
+  formatReading,
   conflictMessage,
   severityBadge,
   shortId,
@@ -22,13 +26,6 @@ type LoadState =
   | { kind: "not-found" }
   | { kind: "error"; message: string };
 
-function formatTime(value: string | null): string {
-  if (value === null) return "—";
-  const ms = Date.parse(value.endsWith("Z") ? value : `${value}Z`);
-  if (Number.isNaN(ms)) return value;
-  return new Date(ms).toLocaleString();
-}
-
 export default function AlertDetailPage() {
   const params = useParams<{ id: string }>();
   const id = params.id;
@@ -36,6 +33,7 @@ export default function AlertDetailPage() {
 
   const [alert, setAlert] = useState<AlertOut | null>(null);
   const [rule, setRule] = useState<AlertRuleOut | null>(null);
+  const [device, setDevice] = useState<DeviceOut | null>(null);
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [actionMessage, setActionMessage] = useState("");
   const [acting, setActing] = useState(false);
@@ -45,17 +43,15 @@ export default function AlertDetailPage() {
     async (signal: AbortSignal, myId: number) => {
       try {
         const found = await api.alert(id, signal);
-        let ruleOut: AlertRuleOut | null = null;
-        try {
-          ruleOut = await api.alertRule(found.rule_id, signal);
-        } catch (err) {
-          // Rule context is a nicety; a missing rule must not hide the alert.
-          if (err instanceof DOMException && err.name === "AbortError") return;
-          if (err instanceof ApiError && err.unauthenticated) return;
-        }
+        // Rule and computer names are extras; losing one must not hide the alert.
+        const [ruleOut, deviceOut] = await Promise.all([
+          api.alertRule(found.rule_id, signal).catch(() => null),
+          api.device(found.device_id, signal).catch(() => null),
+        ]);
         if (requestId.current !== myId || signal.aborted) return;
         setAlert(found);
         setRule(ruleOut);
+        setDevice(deviceOut);
         setState({ kind: "ok" });
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
@@ -92,7 +88,7 @@ export default function AlertDetailPage() {
 
   async function mutate(kind: "acknowledge" | "resolve") {
     if (acting) return;
-    if (kind === "resolve" && !window.confirm("Resolve this alert? This is terminal.")) return;
+    if (kind === "resolve" && !window.confirm("Mark this alert as fixed? You cannot reopen it.")) return;
     setActing(true);
     setActionMessage("");
     try {
@@ -124,7 +120,7 @@ export default function AlertDetailPage() {
       </div>
     );
 
-  if (state.kind === "loading" || alert === null) {
+  if (state.kind === "loading" || (state.kind === "ok" && alert === null)) {
     return (
       <div className="fade-in">
         <p className="crumb">
@@ -145,11 +141,11 @@ export default function AlertDetailPage() {
         </p>
       </div>
     );
-  if (state.kind === "error")
+  if (state.kind === "error" || alert === null)
     return (
       <div className="box" role="alert">
         <p>Could not load alert.</p>
-        <p className="muted">{state.message}</p>
+        <p className="muted">{state.kind === "error" ? state.message : ""}</p>
         <button type="button" className="ghost" onClick={refresh}>
           Retry
         </button>
@@ -166,15 +162,17 @@ export default function AlertDetailPage() {
         <Link href="/alerts">Alerts</Link> / {shortId(alert.id)}
       </p>
       <h1>
+        {rule?.name ?? "Alert"} on {device?.hostname ?? shortId(alert.device_id)}
+      </h1>
+      <p>
         <span className={stateBadge(alert.state)}>{STATE_LABEL[alert.state] ?? alert.state}</span>{" "}
         <span className={severityBadge(alert.severity)}>
           {SEVERITY_LABEL[alert.severity] ?? alert.severity}
         </span>
-      </h1>
+      </p>
       <p className="page-sub">
-        {rule ? `Rule “${rule.name}”` : `Rule ${shortId(alert.rule_id)}`} · threshold{" "}
-        {alert.threshold}
-        {alert.triggered_value !== null && ` · triggered at ${alert.triggered_value}`}
+        {alert.triggered_value !== null && `Read ${formatReading(alert.triggered_value, rule?.metric)}. `}
+        The limit is {formatReading(alert.threshold, rule?.metric)}.
       </p>
 
       {actionMessage !== "" && (
@@ -187,34 +185,28 @@ export default function AlertDetailPage() {
         <div className="row-actions">
           {canAck && (
             <button type="button" className="primary" disabled={acting} onClick={() => void mutate("acknowledge")}>
-              {acting ? "Saving…" : "Mark as Seen (Acknowledge)"}
+              {acting ? "Saving…" : "Acknowledge"}
             </button>
           )}
           {canResolve && (
             <button type="button" className="ghost" disabled={acting} onClick={() => void mutate("resolve")}>
-              {acting ? "Saving…" : "Mark as Fixed (Resolve)"}
+              {acting ? "Saving…" : "Mark as fixed"}
             </button>
           )}
         </div>
       )}
 
       <dl className="detail-list">
-        <dt>State</dt>
-        <dd>{STATE_LABEL[alert.state] ?? alert.state}</dd>
-        <dt>Severity</dt>
-        <dd>{SEVERITY_LABEL[alert.severity] ?? alert.severity}</dd>
         <dt>Rule</dt>
         <dd>
           {rule
-            ? `${rule.name} (${rule.metric} > ${rule.threshold}, ${rule.consecutive_samples} sample${rule.consecutive_samples === 1 ? "" : "s"})`
+            ? `${rule.name}: over ${formatReading(rule.threshold, rule.metric)} for ${rule.consecutive_samples} check${rule.consecutive_samples === 1 ? "" : "s in a row"}`
             : shortId(alert.rule_id)}
         </dd>
         <dt>Computer</dt>
         <dd>
-          <Link href={`/devices/${alert.device_id}`}>Open computer details →</Link>
+          <Link href={`/devices/${alert.device_id}`}>{device?.hostname ?? "Open computer"}</Link>
         </dd>
-        <dt>Triggered value</dt>
-        <dd className="num">{alert.triggered_value === null ? "—" : alert.triggered_value}</dd>
         <dt>Opened</dt>
         <dd>{formatTime(alert.opened_at)}</dd>
         <dt>Acknowledged</dt>

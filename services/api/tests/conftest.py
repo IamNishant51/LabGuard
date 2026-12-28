@@ -1,5 +1,6 @@
 """M2 test wiring: isolated SQLite database per test, TestClient with get_db override."""
 
+import os
 from collections.abc import Iterator
 
 import pytest
@@ -14,6 +15,9 @@ from labguard_api.main import app
 from labguard_api.models import Role, User
 from labguard_api.routers.auth import reset_login_attempts
 from labguard_api.security import hash_password
+
+# The background sweep uses the real DATABASE_URL, never the per-test database.
+os.environ["LABGUARD_PRESENCE_SWEEP_SECONDS"] = "0"
 
 ADMIN_EMAIL = "admin@college.example"
 ADMIN_PASSWORD = "correct-horse-battery-staple-1"

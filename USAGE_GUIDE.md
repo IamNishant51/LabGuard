@@ -38,7 +38,7 @@ Shows the big picture across all labs (or one lab selected from the dropdown):
 ### Computers (`/devices`)
 - View all lab computers, search by name, or filter by lab/status.
 - **Add a new computer:** Click **+ Add a Lab Computer**, pick a lab, type the PC's name (run `hostname` in Command Prompt / Terminal to see it), and click **Add Computer**.
-- **Connect a real PC:** Click any computer in the list → click **Generate Setup Key** → copy the ready-to-paste **Windows** or **Ubuntu** command shown on screen → paste and run it on that PC. Live CPU, RAM, disk readings, and graphs appear within 30 seconds.
+- **Connect a real PC:** Click any computer in the list → click **Generate setup key** → run `connect.bat` (Windows) or `connect.sh` (Ubuntu) on that PC and enter the address and key shown. Start the server with `start-lan.bat` first; see [COLLEGE_TEST_GUIDE.md](COLLEGE_TEST_GUIDE.md). Live CPU, RAM, disk readings, and graphs appear within 30 seconds.
 
 ### Alert Rules (`/alert-rules`)
 - Click **New rule**, then pick a **1-click quick template** (*High CPU > 85%*, *High RAM > 90%*, *Disk Full > 90%*, *PC Offline > 2 min*) or type your own limit.
@@ -47,7 +47,7 @@ Shows the big picture across all labs (or one lab selected from the dropdown):
 ### Alerts (`/alerts`)
 - Shows automatic warnings triggered by rules.
 - Click **Check for Offline PCs Now** to immediately check if any computer has stopped reporting.
-- Click any alert to **Mark as Seen (Acknowledge)** or **Mark as Fixed (Resolve)**.
+- Click any alert to **Acknowledge** it or **Mark as fixed**.
 
 ### Incidents (`/incidents`)
 - Problem tickets that group one or more alerts together.

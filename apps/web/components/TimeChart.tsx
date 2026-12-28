@@ -68,48 +68,53 @@ export default function TimeChart({ title, unit, points, emptyText }: TimeChartP
 
   return (
     <figure style={{ margin: 0 }}>
-      <svg
-        className="chart"
-        viewBox={`0 0 ${W} ${H}`}
-        role="img"
-        aria-label={summary}
-        preserveAspectRatio="xMidYMid meet"
-      >
-        {[0, 25, 50, 75, 100].map((grid) => (
-          <g key={grid}>
-            <line
-              x1={PAD_LEFT}
-              x2={W - PAD_RIGHT}
-              y1={y(grid)}
-              y2={y(grid)}
-              stroke="var(--border)"
-              strokeWidth={1}
-            />
-            <text x={PAD_LEFT - 6} y={y(grid) + 4} textAnchor="end">
-              {grid}
-              {unit}
-            </text>
-          </g>
-        ))}
-        {segments.map((d, i) => (
-          <path
-            key={i}
-            d={d}
-            fill="none"
-            stroke="var(--info)"
-            strokeWidth={2}
-            strokeLinejoin="round"
-          />
-        ))}
-        {ticks.map((t) => (
-          <text key={t} x={x(t)} y={H - 8} textAnchor="middle">
-            {fmt.format(new Date(t))}
-          </text>
-        ))}
-      </svg>
-      <figcaption className="muted" style={{ fontSize: 13 }}>
-        {summary}
+      <figcaption className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
+        <strong style={{ color: "var(--fg)" }}>{title}</strong> · now {latest.toFixed(1)}
+        {unit}, lowest {Math.min(...values).toFixed(1)}
+        {unit}, highest {Math.max(...values).toFixed(1)}
+        {unit}
       </figcaption>
+      <div className="chart-scroll">
+        <svg
+          className="chart"
+          viewBox={`0 0 ${W} ${H}`}
+          role="img"
+          aria-label={summary}
+          preserveAspectRatio="xMidYMid meet"
+        >
+          {[0, 25, 50, 75, 100].map((grid) => (
+            <g key={grid}>
+              <line
+                x1={PAD_LEFT}
+                x2={W - PAD_RIGHT}
+                y1={y(grid)}
+                y2={y(grid)}
+                stroke="var(--border)"
+                strokeWidth={1}
+              />
+              <text x={PAD_LEFT - 6} y={y(grid) + 4} textAnchor="end">
+                {grid}
+                {unit}
+              </text>
+            </g>
+          ))}
+          {segments.map((d, i) => (
+            <path
+              key={i}
+              d={d}
+              fill="none"
+              stroke="var(--info)"
+              strokeWidth={2}
+              strokeLinejoin="round"
+            />
+          ))}
+          {ticks.map((t, i) => (
+            <text key={t} x={x(t)} y={H - 8} textAnchor={i === 0 ? "start" : i === 3 ? "end" : "middle"}>
+              {fmt.format(new Date(t))}
+            </text>
+          ))}
+        </svg>
+      </div>
     </figure>
   );
 }

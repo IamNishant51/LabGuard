@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRequireAuth } from "../../components/TopBar";
+import SummaryStrip, { stateItems } from "../../components/SummaryStrip";
 import { SkeletonCards, SkeletonTable } from "../../components/Skeletons";
 import {
   ALERT_STATES,
@@ -12,6 +13,7 @@ import {
   type DeviceOut,
   type IncidentOut,
   type LabOut,
+  formatTime,
 } from "../../lib/api";
 import {
   SEVERITY_LABEL,
@@ -25,12 +27,6 @@ import {
 const TABLE_PAGE_SIZE = 25;
 const NAME_PAGE_SIZE = 100;
 const REFRESH_MS = 30_000;
-
-function formatTime(value: string): string {
-  const ms = Date.parse(value.endsWith("Z") ? value : `${value}Z`);
-  if (Number.isNaN(ms)) return value;
-  return new Date(ms).toLocaleString();
-}
 
 export default function IncidentsPage() {
   const auth = useRequireAuth();
@@ -146,10 +142,19 @@ export default function IncidentsPage() {
 
   return (
     <div className="fade-in">
-      <h1>Incidents (Problem Tickets)</h1>
-      <p className="page-sub">
-        Group related alerts into a problem ticket to track what happened and record how it was fixed.
-      </p>
+      <div className="page-head">
+        <div>
+          <h1>Incidents</h1>
+          <p className="page-sub">
+            Group related alerts to track one problem and record how it was fixed.
+          </p>
+        </div>
+        {canMutate(auth.user) && (
+          <Link href="/incidents/new" className="btn-primary">
+            New incident
+          </Link>
+        )}
+      </div>
 
       {state === "loading" && (
         <div className="fade-in">
@@ -174,22 +179,12 @@ export default function IncidentsPage() {
       )}
       {state === "ok" && (
         <>
-          <div className="summary-row" aria-label="Incident state summary">
-            {ALERT_STATES.map((s) => (
-              <div className="summary-cell" key={s}>
-                <div className="count num">{counts[s] ?? 0}</div>
-                <div className="label">{STATE_LABEL[s]}</div>
-              </div>
-            ))}
-          </div>
-
-          {canMutate(auth.user) && (
-            <div style={{ margin: "12px 0" }}>
-              <Link href="/incidents/new" className="btn-primary">
-                + Create New Ticket
-              </Link>
-            </div>
-          )}
+          <SummaryStrip
+            label="Filter incidents by state"
+            items={stateItems(counts)}
+            active={stateFilter}
+            onPick={setStateFilter}
+          />
 
           <div className="filters">
             <div className="field">
@@ -214,10 +209,10 @@ export default function IncidentsPage() {
             </div>
             <div className="field">
               <span>
-                <label htmlFor="device">Device</label>
+                <label htmlFor="device">Computer</label>
               </span>
               <select id="device" value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
-                <option value="">All devices</option>
+                <option value="">All computers</option>
                 {devices.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.hostname}
@@ -263,7 +258,7 @@ export default function IncidentsPage() {
 
           {rows.length === 0 ? (
             <div className="panel">
-              <p>{filtered ? "No incidents match these filters." : "No incidents exist."}</p>
+              <p>{filtered ? "No incidents match these filters." : "No incidents so far."}</p>
             </div>
           ) : (
             <div className="table-wrap">

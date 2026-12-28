@@ -190,10 +190,10 @@ class HeartbeatClient:
             )
         if status in (401, 403):
             raise AuthError(
-                "Server rejected the device credential (HTTP "
-                f"{status}). Check LABGUARD_AGENT_TOKEN, re-issue it with "
-                "POST /api/v1/devices/{id}/enrollment-token, or ask the lab "
-                "manager whether this device was revoked or deactivated."
+                f"The server refused this PC's setup key (HTTP {status}). The key "
+                "was revoked or mistyped, or this computer is disabled in "
+                "LabGuard. Generate a new key on the computer's page, close "
+                "this window and connect again."
             )
         if status == 429 or 500 <= status <= 599:
             return "retryable-status"

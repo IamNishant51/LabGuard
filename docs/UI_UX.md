@@ -17,7 +17,7 @@ A dignified, authoritative collegiate operations tool designed for university an
   - info / queued: Academic Cobalt `#1D4ED8` on `#EFF6FF`, border `#BFDBFE`
   - neutral / deactivated: Slate `#475569` on `#F1F5F9`, border `#CBD5E1`
 - Radius: `4px` (stamps/inputs), `8px` (cards/panels), `12px` (modals); mono stack for hostnames, IDs, IPs, and timestamps.
-- Dark scheme mirrors the same collegiate roles with midnight study hall slate (`#090E17` / `#111A27`).
+- Light scheme only. No dark scheme is implemented.
 
 ## Motion & Subtle Micro-Interactions (Native CSS, Zero Dependency)
 - **Skeleton Shimmer**: Zero-layout-shift shimmering placeholders (`@keyframes shimmer` 1.8s) for summary cards, ledger tables, charts, and detail views while fetching data.
@@ -29,16 +29,17 @@ A dignified, authoritative collegiate operations tool designed for university an
 
 ## Typography
 Use system sans-serif (offline-safe); mono only for IDs, hostnames, agent versions, and timestamps.
-- Page title 22px, weight 700.
-- Section title 14px, weight 700 uppercase, with a 1px border rule.
+- Page title 24px, weight 700.
+- Section title 15px, weight 600, sentence case.
 - Body 14px, line-height 1.55.
-- Table 13.5px; `th` 11px/700/uppercase.
+- Table 13.5px; `th` 12px/600, sentence case.
 - Numbers and timestamps use `font-variant-numeric: tabular-nums` for alignment.
 
 ## Layout
-- Desktop content max width 1200px.
-- Institutional Top Bar 56px with collegiate monogram shield, department subtitle, user avatar with role chip (`Admin` / `Staff` / `Viewer`), and mobile overflow menu.
-- Tables are ledgers: inset header row, sticky headers on desktop, row hover, and a 3.5px colored status spine on the first cell.
+- Desktop content max width 1280px.
+- Top bar 60px with the product name, user avatar with role chip (`Admin` / `Staff` / `Viewer`), and mobile overflow menu.
+- Tables are ledgers: inset header row, sticky headers on desktop, row hover, and a 3px colored status spine on the first cell.
+- Counts sit in one summary strip (`SummaryStrip`), and each count opens or filters the list it counts.
 - Responsive horizontal table wrapper with smooth scroll.
 
 ## Done checklist

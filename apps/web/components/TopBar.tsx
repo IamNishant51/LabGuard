@@ -29,7 +29,9 @@ async function getAuthSnapshot(): Promise<AuthSnapshot> {
       return { user: null, error: err };
     })
     .then((snapshot) => {
-      authSnapshot = { ...snapshot, checkedAt: Date.now() };
+      // Only a signed-in answer is cached. Caching "signed out" would bounce
+      // someone who signs in within the next 15 seconds back to the login page.
+      authSnapshot = snapshot.user !== null ? { ...snapshot, checkedAt: Date.now() } : null;
       return snapshot;
     })
     .finally(() => {
@@ -108,7 +110,7 @@ export default function TopBar() {
               <Link href="/incidents" aria-current={pathname?.startsWith("/incidents") ? "page" : undefined}>
                 Incidents
               </Link>
-              <Link href="/reports" aria-current={pathname?.startsWith("/reports") ? "page" : undefined}>
+              <Link href="/reports" className="nav-reports" aria-current={pathname?.startsWith("/reports") ? "page" : undefined}>
                 Reports
               </Link>
               <Link href="/alert-rules" className="nav-extra" aria-current={pathname?.startsWith("/alert-rules") ? "page" : undefined}>
@@ -125,9 +127,10 @@ export default function TopBar() {
               <Link href="/guide" className="nav-extra" aria-current={pathname === "/guide" ? "page" : undefined}>
                 Help Guide
               </Link>
-              <details className="more">
+              <details className="more" key={pathname}>
                 <summary>More</summary>
                 <div className="menu">
+                  <Link href="/reports" className="menu-reports">Reports</Link>
                   <Link href="/alert-rules">Alert Rules</Link>
                   {user.role === "admin" && <Link href="/admin">Admin</Link>}
                   <Link href="/health">System Check</Link>

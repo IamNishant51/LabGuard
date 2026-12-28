@@ -14,12 +14,13 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from labguard_api.database import get_db
 from labguard_api.deps import CurrentUser
 from labguard_api.errors import ApiError
-from labguard_api.models import Incident
+from labguard_api.models import Incident, Lab
 from labguard_api.routers.incidents import _alert_counts, _filter_incidents, _scoped_incidents
 from labguard_api.throttle import export_allowed
 
@@ -30,6 +31,7 @@ MAX_EXPORT_ROWS = 5000
 COLUMNS = (
     "id",
     "lab_id",
+    "lab_name",
     "title",
     "description",
     "severity",
@@ -100,11 +102,14 @@ def export_incidents_csv(
         )
     )
     counts = _alert_counts(db, incidents)
+    lab_ids = {incident.lab_id for incident in incidents}
+    lab_names = {lab.id: lab.name for lab in db.scalars(select(Lab).where(Lab.id.in_(lab_ids)))}
 
     def _row(incident: Incident) -> list[str]:
         return [
             _cell(incident.id),
             _cell(incident.lab_id),
+            _cell(lab_names.get(incident.lab_id)),
             _cell(incident.title),
             _cell(incident.description),
             _cell(incident.severity),

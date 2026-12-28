@@ -74,6 +74,7 @@ def test_export_header_and_row_with_safe_escaping(client: TestClient, db: Sessio
     assert rows[0] == [
         "id",
         "lab_id",
+        "lab_name",
         "title",
         "description",
         "severity",
@@ -90,6 +91,7 @@ def test_export_header_and_row_with_safe_escaping(client: TestClient, db: Sessio
     assert len(rows) == 2
     by_col = dict(zip(rows[0], rows[1]))
     assert by_col["id"] == ctx["incident"]["id"]
+    assert by_col["lab_name"] == ctx["lab"]["name"]
     assert by_col["alert_count"] == "1"
     # Formula-leading title is single-quote guarded; commas/quotes/newlines
     # survive a csv round-trip instead of splitting columns.

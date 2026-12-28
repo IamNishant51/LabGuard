@@ -10,17 +10,22 @@ echo "=== Starting LabGuard ==="
 
 if [ ! -x "$API_PY" ]; then
   echo "[1/4] Creating Python virtual environment for API..."
-  (cd "$API_DIR" && python3 -m venv .venv && "$API_PY" -m pip install -e ".[dev]")
+  (cd "$API_DIR" && python3.12 -m venv .venv && "$API_PY" -m pip install -e ".[dev]")
 fi
 
 if [ ! -f "$API_DIR/.env" ] && [ -z "${DATABASE_URL:-}" ]; then
   export DATABASE_URL="sqlite:///labguard.db"
 fi
 
+# One-click demo sign-in on the login page (development mode only).
+export NEXT_PUBLIC_DEMO_MODE=1
+export NEXT_PUBLIC_DEMO_ADMIN_EMAIL="admin@college.example" NEXT_PUBLIC_DEMO_ADMIN_PASSWORD='Password123!456'
+export NEXT_PUBLIC_DEMO_STAFF_EMAIL="instructor@college.example" NEXT_PUBLIC_DEMO_STAFF_PASSWORD='Password123!456'
+
 echo "[2/4] Preparing database & demo data..."
 (cd "$API_DIR" && "$API_PY" -m alembic upgrade head && "$API_PY" seed_demo.py)
 
-if [ ! -d "$WEB_DIR/node_modules" ]; then
+if [ ! -d "$WEB_DIR/node_modules/tailwindcss" ]; then
   echo "[3/4] Installing Web Console packages..."
   (cd "$WEB_DIR" && npm ci)
 fi

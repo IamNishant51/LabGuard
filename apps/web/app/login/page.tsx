@@ -3,7 +3,8 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { ApiError, api } from "../../lib/api";
-import { EyeIcon, EyeOffIcon, MonitorIcon } from "../../components/Icons";
+import { copyToClipboard } from "../../lib/clipboard";
+import { EyeIcon, EyeOffIcon, MonitorIcon, RefreshCwIcon } from "../../components/Icons";
 
 const SHOW_DEMO_ACCOUNTS =
   process.env.NODE_ENV !== "production" &&
@@ -11,12 +12,12 @@ const SHOW_DEMO_ACCOUNTS =
 const DEMO_ACCOUNTS = SHOW_DEMO_ACCOUNTS
   ? [
       {
-        role: "Global Admin",
+        role: "Admin",
         email: process.env.NEXT_PUBLIC_DEMO_ADMIN_EMAIL ?? "",
         password: process.env.NEXT_PUBLIC_DEMO_ADMIN_PASSWORD ?? "",
       },
       {
-        role: "Lab Staff",
+        role: "Staff",
         email: process.env.NEXT_PUBLIC_DEMO_STAFF_EMAIL ?? "",
         password: process.env.NEXT_PUBLIC_DEMO_STAFF_PASSWORD ?? "",
       },
@@ -38,7 +39,7 @@ function LoginForm() {
 
   async function copyText(key: string, value: string) {
     try {
-      await navigator.clipboard.writeText(value);
+      await copyToClipboard(value);
       setCopiedKey(key);
       setTimeout(() => setCopiedKey((prev) => (prev === key ? "" : prev)), 1500);
     } catch {
@@ -98,15 +99,15 @@ function LoginForm() {
         <span className="crest-badge" style={{ width: "40px", height: "40px", marginBottom: "10px", borderRadius: "8px" }} aria-hidden="true">
           <MonitorIcon size={20} />
         </span>
-        <h1 style={{ justifyContent: "center" }}>Lab Operations Sign-In</h1>
+        <h1 style={{ justifyContent: "center" }}>Sign in to LabGuard</h1>
         <p className="page-sub" style={{ margin: "0 auto" }}>
-          Campus workstation fleet monitoring console. Authorized staff credentials required.
+          For lab staff. Ask your LabGuard admin if you need an account.
         </p>
       </div>
 
       <form onSubmit={onSubmit} className="form-narrow stack" noValidate={false}>
         <div className="field">
-          <label htmlFor="email">Campus Email</label>
+          <label htmlFor="email">Email</label>
           <input
             id="email"
             type="email"
@@ -168,26 +169,26 @@ function LoginForm() {
           <button type="submit" className="primary" disabled={busy}>
             {busy ? (
               <>
-                <span className="spin">↻</span> Authenticating…
+                <RefreshCwIcon size={14} className="spin" /> Signing in…
               </>
             ) : (
-              "Sign In to Console"
+              "Sign in"
             )}
           </button>
         </div>
 
         <p className="campus-notice">
-          LabGuard strictly logs hardware health and presence. Personal files, screens, and keystrokes are never monitored.
+          LabGuard reads hardware numbers only. It never records screens, keystrokes or personal files.
         </p>
       </form>
 
       {SHOW_DEMO_ACCOUNTS && DEMO_ACCOUNTS.length > 0 && (
         <div className="panel" style={{ marginTop: "16px" }}>
         <h2 className="mt0" style={{ fontSize: "14px", marginBottom: "6px" }}>
-          Demo Test Credentials (Local Testing Only)
+          Demo accounts
         </h2>
         <p className="muted" style={{ fontSize: "12px", marginTop: 0, marginBottom: "10px" }}>
-          Pre-seeded accounts from <code>seed_demo.py</code>. Do not leave default passwords active in production.
+          These sign in to the made-up demo data on this computer. They are not shown in LAN mode.
         </p>
         <div className="stack" style={{ gap: "10px" }}>
           {DEMO_ACCOUNTS.map((acct) => (

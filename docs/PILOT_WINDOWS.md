@@ -2,6 +2,8 @@
 
 > Physical Windows/Ubuntu pilot testing was not executed because authorized physical test machines were unavailable.
 
+For a quick lab test, use [COLLEGE_TEST_GUIDE.md](../COLLEGE_TEST_GUIDE.md). This longer checklist covers a formal pilot.
+
 This is a preparation document. Do not treat it as a completion record.
 Target: Windows 10/11 x64 lab PC, Ethernet-connected, lab-administrator approval recorded.
 
@@ -56,7 +58,7 @@ $env:LABGUARD_REQUEST_TIMEOUT_SECONDS = "10"
 ## 8. Credential revocation
 
 - Lab manager calls `POST /api/v1/devices/{id}/revoke-agent`.
-- Confirm the agent logs `Server rejected the device credential (HTTP 401/403)` and stops rapid retries.
+- Confirm the agent logs `The server refused this PC's setup key (HTTP 401)` once per interval, without rapid retries.
 - Confirm dashboard status for the device decays to stale/offline.
 
 ## 9. Network failure/retry

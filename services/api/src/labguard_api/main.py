@@ -6,6 +6,7 @@ enrollment credentials, and agent heartbeat ingestion. M7 adds alert rules
 (M7.4).
 """
 
+import asyncio
 import math
 import os
 from datetime import datetime, timezone
@@ -31,8 +32,12 @@ from labguard_api.routers import (
     reports,
     users,
 )
+from labguard_api.services.presence_loop import lifespan
 
 MAX_REQUEST_BODY_BYTES = 256 * 1024
+# Must stay below the database pool (SQLAlchemy default: 5 + 10 overflow), so
+# every admitted request gets a connection and the presence loop still has one.
+MAX_CONCURRENT_REQUESTS = 12
 
 
 def cors_origins() -> list[str]:
@@ -132,6 +137,38 @@ class RequestBodyTooLarge(Exception):
     pass
 
 
+class ConcurrencyLimitMiddleware:
+    """Queue API requests beyond the number the database pool can serve.
+
+    A request keeps its connection while it waits for a worker thread. Without
+    this cap a whole lab checking in at once fills the threads with requests
+    waiting for a connection, and everything stalls until the pool times out.
+    """
+
+    def __init__(self, app: ASGIApp, limit: int = MAX_CONCURRENT_REQUESTS) -> None:
+        self.app = app
+        self._slots = asyncio.Semaphore(limit)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not scope.get("path", "").startswith("/api/"):
+            await self.app(scope, receive, send)
+            return
+
+        # Read the (size-limited) body first so a slow sender never holds a slot.
+        body: list[Message] = []
+        while True:
+            message = await receive()
+            body.append(message)
+            if message["type"] != "http.request" or not message.get("more_body", False):
+                break
+
+        async def replay() -> Message:
+            return body.pop(0) if body else await receive()
+
+        async with self._slots:
+            await self.app(scope, replay, send)
+
+
 class ApiSecurityHeadersMiddleware:
     """Apply non-cacheable, browser-hardening headers to API responses."""
 
@@ -168,10 +205,13 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title="LabGuard API",
         version="0.1.0",
+        lifespan=lifespan,
         docs_url=None if production else "/docs",
         redoc_url=None if production else "/redoc",
         openapi_url=None if production else "/openapi.json",
     )
+    # Last added runs first: the size limit wraps the queue.
+    application.add_middleware(ConcurrencyLimitMiddleware)
     application.add_middleware(MaxRequestBodyMiddleware)
     application.add_middleware(ApiSecurityHeadersMiddleware)
     application.add_middleware(
