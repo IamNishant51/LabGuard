@@ -3,21 +3,49 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRequireAuth } from "../../../components/TopBar";
-import { SkeletonDetail, SkeletonTable, SkeletonText } from "../../../components/Skeletons";
 import {
-  ApiError, SEVERITIES, api, type AlertOut, type AlertRuleOut, type IncidentDetailOut, type IncidentUpdate,
+  AuthPending,
+  Choice,
+  ConfirmButton,
+  Empty,
+  Facts,
+  Field,
+  FormSheet,
+  LoadError,
+  Mark,
+  Notice,
+  PageHeader,
+  RowsSkeleton,
+  byLabel,
+} from "../../../components/Kit";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  ApiError,
+  api,
+  type AlertOut,
+  type AlertRuleOut,
+  type IncidentDetailOut,
+  type IncidentUpdate,
   formatTime,
 } from "../../../lib/api";
+import { useRequireAuth } from "../../../lib/auth";
 import {
   SEVERITY_LABEL,
   STATE_LABEL,
   canMutate,
-  formatReading,
   conflictMessage,
-  severityBadge,
+  formatReading,
   shortId,
-  stateBadge,
 } from "../../../lib/lifecycle";
 
 type LoadState =
@@ -191,7 +219,6 @@ export default function IncidentDetailPage() {
         setActionMessage("Resolution notes must be at most 2000 characters.");
         return;
       }
-      if (!window.confirm("Close this incident? You cannot reopen it.")) return;
     }
     setActing(true);
     setActionMessage("");
@@ -234,282 +261,266 @@ export default function IncidentDetailPage() {
     }
   }
 
-  if (auth.state === "loading") return <p>Checking sign-in…</p>;
-  if (auth.state === "denied") return <p>Redirecting to login…</p>;
-  if (auth.state === "error")
-    return (
-      <div className="box" role="alert">
-        <p>Could not verify sign-in.</p>
-        <p className="muted">{auth.message}</p>
-      </div>
-    );
+  if (auth.state !== "ok") return <AuthPending auth={auth} />;
 
-  if (state.kind === "loading" || (state.kind === "ok" && incident === null)) {
-    return (
-      <div className="fade-in">
-        <p className="crumb">
-          <Link href="/incidents">Incidents</Link> / <SkeletonText width="120px" />
-        </p>
-        <SkeletonText width="320px" height="28px" className="mb" />
-        <SkeletonDetail />
-        <SkeletonTable columns={4} rows={3} />
-      </div>
-    );
-  }
+  const back = (
+    <Link href="/incidents" className="link">
+      Incidents
+    </Link>
+  );
+
   if (state.kind === "not-found")
     return (
-      <div className="panel">
-        <p>Incident not found.</p>
-        <p className="muted">
-          It may not exist, or your account may not see its lab.{" "}
-          <Link href="/incidents">Back to incidents</Link>
-        </p>
-      </div>
+      <Empty title="Incident not found">
+        It may not exist, or your account may not see its lab. Go back to {back}.
+      </Empty>
     );
-  if (state.kind === "error" || incident === null)
-    return (
-      <div className="box" role="alert">
-        <p>Could not load incident.</p>
-        <p className="muted">{state.kind === "error" ? state.message : ""}</p>
-        <button type="button" className="ghost" onClick={refresh}>
-          Retry
-        </button>
-      </div>
-    );
+  if (state.kind === "error")
+    return <LoadError what="this incident" message={state.message} onRetry={refresh} />;
+  if (incident === null) return <RowsSkeleton />;
 
   const mayMutate = canMutate(auth.user);
   const active = incident.state === "open" || incident.state === "acknowledged";
-  const canAck = incident.state === "open";
+  const message = actionMessage !== "" && <Notice>{actionMessage}</Notice>;
 
   return (
-    <div className="fade-in">
-      <p className="crumb">
-        <Link href="/incidents">Incidents</Link> / {shortId(incident.id)}
-      </p>
-      <h1>{incident.title}</h1>
-      <p>
-        <span className={stateBadge(incident.state)}>
-          {STATE_LABEL[incident.state] ?? incident.state}
-        </span>{" "}
-        <span className={severityBadge(incident.severity)}>
-          {SEVERITY_LABEL[incident.severity] ?? incident.severity}
-        </span>
-      </p>
-
-      {actionMessage !== "" && (
-        <div className="box" role="status">
-          <p>{actionMessage}</p>
-        </div>
-      )}
-
-      {incident.description !== null && <p className="pre-wrap">{incident.description}</p>}
-
-      <dl className="detail-list">
-        <dt>Created</dt>
-        <dd>{formatTime(incident.created_at)}</dd>
-        <dt>Acknowledged</dt>
-        <dd>
-          {incident.acknowledged_at === null
-            ? "—"
-            : `${formatTime(incident.acknowledged_at)} by ${shortId(incident.acknowledged_by)}`}
-        </dd>
-        <dt>Resolved</dt>
-        <dd>
-          {incident.resolved_at === null
-            ? "—"
-            : `${formatTime(incident.resolved_at)} by ${shortId(incident.resolved_by)}`}
-        </dd>
-        {incident.resolution_notes !== null && (
-          <>
-            <dt>Resolution notes</dt>
-            <dd className="pre-wrap">{incident.resolution_notes}</dd>
-          </>
+    <>
+      <PageHeader
+        back={back}
+        title={incident.title}
+        sub={
+          <span className="flex flex-wrap gap-x-5 gap-y-1 text-foreground">
+            <Mark kind={incident.state} />
+            <Mark kind={incident.severity} />
+          </span>
+        }
+      >
+        {mayMutate && incident.state === "open" && (
+          <Button type="button" size="sm" disabled={acting} onClick={() => void mutate("acknowledge")}>
+            Acknowledge
+          </Button>
         )}
-      </dl>
-
-      {mayMutate && (
-        <div className="row-actions">
-          {canAck && (
-            <button type="button" className="primary" disabled={acting} onClick={() => void mutate("acknowledge")}>
-              Acknowledge
-            </button>
-          )}
-          {active && (
-            <button type="button" className="ghost" disabled={acting} onClick={() => void openAttach()}>
-              Attach alert
-            </button>
-          )}
-          <button type="button" className="ghost" disabled={acting} onClick={() => void openEdit()}>
+        {mayMutate && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={acting}
+            onClick={() => {
+              setActionMessage("");
+              void openEdit();
+            }}
+          >
             Edit details
-          </button>
-        </div>
-      )}
+          </Button>
+        )}
+      </PageHeader>
 
-      {showEdit && mayMutate && (
-        <div className="panel">
-          <div className="field">
-            <span>
-              <label htmlFor="edit-title">Title</label>
-            </span>
-            <input
+      {!showEdit && !showAttach && message}
+
+      <FormSheet open={showEdit} onOpenChange={setShowEdit} title="Edit incident">
+        {message}
+        <form
+          className="grid gap-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveEdit();
+          }}
+        >
+          <Field id="edit-title" label="Title">
+            <Input
               id="edit-title"
-              type="text"
               maxLength={200}
               value={editTitle}
               onChange={(e) => setEditTitle(e.target.value)}
             />
-          </div>
-          <div className="field">
-            <span>
-              <label htmlFor="edit-description">Description (optional)</label>
-            </span>
-            <textarea
+          </Field>
+          <Field id="edit-description" label="Description (optional)">
+            <Textarea
               id="edit-description"
-              rows={3}
               maxLength={2000}
               value={editDescription}
               onChange={(e) => setEditDescription(e.target.value)}
             />
-          </div>
-          <div className="field">
-            <span>
-              <label htmlFor="edit-severity">Severity</label>
-            </span>
-            <select
+          </Field>
+          <Field id="edit-severity" label="Severity">
+            <Choice
               id="edit-severity"
               value={editSeverity}
-              onChange={(e) => setEditSeverity(e.target.value)}
-            >
-              {SEVERITIES.map((s) => (
-                <option key={s} value={s}>
-                  {SEVERITY_LABEL[s] ?? s}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="row-actions">
-            <button type="button" className="primary" disabled={acting} onClick={() => void saveEdit()}>
-              Save changes
-            </button>
-            <button type="button" className="ghost" onClick={() => setShowEdit(false)}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {showAttach && mayMutate && active && (
-        <div className="panel">
-          <div className="field">
-            <span>
-              <label htmlFor="attach-alert">Alert from this lab</label>
-            </span>
-            {candidatesState === "loading" && <p className="muted">Loading alerts…</p>}
-            {candidatesState === "error" && (
-              <p className="muted">Could not load alerts. Close and try again.</p>
-            )}
-            {candidatesState === "idle" && (
-              <select
-                id="attach-alert"
-                value={candidateId}
-                onChange={(e) => setCandidateId(e.target.value)}
-              >
-                <option value="">Choose an alert…</option>
-                {candidates.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {`${hostName(a)} · ${ruleName(a)} · ${reading(a)} · ${STATE_LABEL[a.state] ?? a.state} · ${formatTime(a.opened_at)}`}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-          <div className="row-actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={acting || candidateId === ""}
-              onClick={() => void mutate("attach")}
-            >
-              Attach
-            </button>
-            <button type="button" className="ghost" onClick={() => setShowAttach(false)}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {mayMutate && active && (
-        <div className="panel">
-          <div className="field">
-            <span>
-              <label htmlFor="resolution-notes">How was it fixed? (optional)</label>
-            </span>
-            <textarea
-              id="resolution-notes"
-              rows={3}
-              maxLength={2000}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              onChange={setEditSeverity}
+              options={byLabel(SEVERITY_LABEL)}
             />
-          </div>
-          <div className="row-actions">
-            <button type="button" className="primary" disabled={acting} onClick={() => void mutate("resolve")}>
-              Resolve incident
-            </button>
-          </div>
-        </div>
-      )}
+          </Field>
+          <Button type="submit" size="sm" className="mt-1 justify-self-start" disabled={acting}>
+            {acting ? "Saving…" : "Save changes"}
+          </Button>
+        </form>
+      </FormSheet>
 
-      <h2>
-        Attached alerts ({incident.alerts.length})
-      </h2>
-      {incident.alerts.length === 0 ? (
-        <div className="panel">
-          <p>No alerts attached yet.</p>
-        </div>
-      ) : (
-        <div className="table-wrap">
-          <table className="grid">
-            <thead>
-              <tr>
-                <th scope="col">State</th>
-                <th scope="col">Severity</th>
-                <th scope="col">Computer</th>
-                <th scope="col">Rule</th>
-                <th scope="col">Reading</th>
-                <th scope="col">Opened</th>
-                <th scope="col">Detail</th>
-              </tr>
-            </thead>
-            <tbody>
-              {incident.alerts.map((a) => (
-                <tr key={a.id}>
-                  <td>
-                    <span className={stateBadge(a.state)}>
-                      {STATE_LABEL[a.state] ?? a.state}
+      <FormSheet
+        open={showAttach}
+        onOpenChange={setShowAttach}
+        title="Attach an alert"
+        description="Alerts from this lab that belong to no incident yet."
+      >
+        {message}
+        {candidatesState === "loading" && <RowsSkeleton rows={1} />}
+        {candidatesState === "error" && (
+          <LoadError what="alerts" message="" onRetry={() => void openAttach()} />
+        )}
+        {candidatesState === "idle" &&
+          (candidates.length === 0 ? (
+            <p className="text-muted-foreground">There are none right now.</p>
+          ) : (
+            <div className="grid gap-5">
+              <div role="radiogroup" aria-label="Alert" className="-mx-3 grid gap-1">
+                {candidates.map((a) => (
+                  <label
+                    key={a.id}
+                    className="flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2.5 hover:bg-secondary has-checked:bg-secondary"
+                  >
+                    <input
+                      type="radio"
+                      name="attach-alert"
+                      value={a.id}
+                      checked={candidateId === a.id}
+                      onChange={() => setCandidateId(a.id)}
+                      className="mt-0.5 size-[18px] accent-[var(--blue)]"
+                    />
+                    <span className="min-w-0">
+                      <span className="block font-medium">{ruleName(a)}</span>
+                      <span className="block text-muted-foreground">
+                        {hostName(a)}, read {reading(a)}, {(STATE_LABEL[a.state] ?? a.state).toLowerCase()},{" "}
+                        {formatTime(a.opened_at)}
+                      </span>
                     </span>
-                  </td>
-                  <td>
-                    <span className={severityBadge(a.severity)}>
-                      {SEVERITY_LABEL[a.severity] ?? a.severity}
-                    </span>
-                  </td>
-                  <td className="mono">
-                    <Link href={`/devices/${a.device_id}`}>{hostName(a)}</Link>
-                  </td>
-                  <td>{ruleName(a)}</td>
-                  <td className="num">{reading(a)}</td>
-                  <td>{formatTime(a.opened_at)}</td>
-                  <td>
-                    <Link href={`/alerts/${a.id}`}>Open</Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </label>
+                ))}
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                className="justify-self-start"
+                disabled={acting || candidateId === ""}
+                onClick={() => void mutate("attach")}
+              >
+                Attach alert
+              </Button>
+            </div>
+          ))}
+      </FormSheet>
+
+      <div className="grid gap-x-16 gap-y-10 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0">
+          {incident.description !== null && (
+            <p className="mb-8 max-w-[68ch] text-[15px] wrap-anywhere whitespace-pre-wrap">{incident.description}</p>
+          )}
+          <Facts
+            items={[
+              ["Created", formatTime(incident.created_at)],
+              [
+                "Acknowledged",
+                incident.acknowledged_at === null
+                  ? "Not yet"
+                  : `${formatTime(incident.acknowledged_at)} by ${shortId(incident.acknowledged_by)}`,
+              ],
+              [
+                "Resolved",
+                incident.resolved_at === null
+                  ? "Not yet"
+                  : `${formatTime(incident.resolved_at)} by ${shortId(incident.resolved_by)}`,
+              ],
+              ...(incident.resolution_notes !== null
+                ? [["How it was fixed", incident.resolution_notes] as [string, string]]
+                : []),
+            ]}
+          />
+
+          <div className="mt-12 mb-2 flex min-h-11 flex-wrap items-center justify-between gap-3">
+            <h2>
+              Attached alerts <span className="font-normal text-muted-foreground">{incident.alerts.length}</span>
+            </h2>
+            {mayMutate && active && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={acting}
+                onClick={() => {
+                  setActionMessage("");
+                  void openAttach();
+                }}
+              >
+                Attach alert
+              </Button>
+            )}
+          </div>
+          {incident.alerts.length === 0 ? (
+            <Empty title="No alerts attached yet" />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col">Alert</TableHead>
+                  <TableHead scope="col">State</TableHead>
+                  <TableHead scope="col">Computer</TableHead>
+                  <TableHead scope="col">Reading</TableHead>
+                  <TableHead scope="col">Opened</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {incident.alerts.map((a) => (
+                  <TableRow key={a.id}>
+                    <TableCell>
+                      <Link href={`/alerts/${a.id}`} className="row-link">
+                        {ruleName(a)}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      <Mark kind={a.state} />
+                    </TableCell>
+                    <TableCell>
+                      <Link href={`/devices/${a.device_id}`} className="row-link font-normal">
+                        {hostName(a)}
+                      </Link>
+                    </TableCell>
+                    <TableCell>{reading(a)}</TableCell>
+                    <TableCell>{formatTime(a.opened_at)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </div>
-      )}
-    </div>
+
+        {mayMutate && active && (
+          <section aria-labelledby="fix-heading" className="self-start rounded-2xl bg-secondary p-6">
+            <h2 id="fix-heading" className="mb-4">
+              Close this incident
+            </h2>
+            <Field id="resolution-notes" label="How was it fixed? (optional)">
+              <Textarea
+                id="resolution-notes"
+                className="min-h-28"
+                maxLength={2000}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </Field>
+            <ConfirmButton
+              title="Close this incident?"
+              description="You cannot reopen it."
+              confirm="Close incident"
+              variant={incident.state === "open" ? "outline" : "default"}
+              className="mt-4"
+              disabled={acting}
+              onConfirm={() => void mutate("resolve")}
+            >
+              Resolve incident
+            </ConfirmButton>
+          </section>
+        )}
+      </div>
+    </>
   );
 }

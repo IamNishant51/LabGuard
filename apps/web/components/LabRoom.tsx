@@ -1,19 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ClockIcon, PlugIcon, XIcon } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-
-// Same four statuses, words and colours as the console.
-const STATUS = {
-  online: "Online",
-  stale: "Delayed",
-  offline: "Offline",
-  never_seen: "Not connected",
-} as const;
-type Status = keyof typeof STATUS;
+import { STATUS_LABEL as STATUS, type DeviceStatus as Status } from "../lib/status";
+import { Mark, Screen } from "./Kit";
 
 type Pc = {
   name: string;
@@ -52,26 +43,12 @@ const PCS: Pc[] = Array.from({ length: 24 }, (_, i) => {
   };
 });
 
-/** What a seat's monitor shows: live bars when online, otherwise one icon. */
-function Screen({ status, bars = [40, 70, 55] }: { status: Status; bars?: number[] }) {
-  return (
-    <span className="lp-screen" data-status={status} aria-hidden="true">
-      {status === "online" && bars.map((value, i) => <i key={i} style={{ width: `${value}%` }} />)}
-      {status === "stale" && <ClockIcon />}
-      {status === "offline" && <XIcon />}
-      {status === "never_seen" && <PlugIcon />}
-    </span>
-  );
-}
-
 function PcDetails({ pc }: { pc: Pc }) {
   return (
     <>
       <div className="lp-pc-head">
         <strong>{pc.name}</strong>
-        <Badge className="lp-status" data-status={pc.status}>
-          {STATUS[pc.status]}
-        </Badge>
+        <Mark kind={pc.status} />
       </div>
       {pc.status === "never_seen" ? (
         <p>Setup is not finished, so there is nothing to read yet.</p>
@@ -128,6 +105,51 @@ export default function LabRoom() {
 
   return (
     <div className="lp-room">
+      <div
+        ref={roomRef}
+        role="group"
+        aria-label="Lab room with 24 demo PCs. Use the arrow keys to move between them."
+        className="lp-floor"
+        onKeyDown={moveFocus}
+      >
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="lp-row" style={{ "--row": row } as React.CSSProperties}>
+            {PCS.slice(row * 8, row * 8 + 8).map((pc, seat) => {
+              const i = row * 8 + seat;
+              return (
+                <Popover key={pc.name}>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className="lp-seat"
+                      tabIndex={i === current ? 0 : -1}
+                      onFocus={() => setCurrent(i)}
+                      data-dim={filter !== "" && filter !== pc.status ? "" : undefined}
+                      aria-label={`${pc.name}, ${STATUS[pc.status]}`}
+                    >
+                      <span className="lp-machine">
+                        <Screen status={pc.status} bars={[pc.cpu, pc.memory, pc.disk]} />
+                        <span className="stand" />
+                      </span>
+                      <span className="lp-top" />
+                      <span className="lp-edge">{i + 1}</span>
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    className="lp-portal lp-pc"
+                    aria-label={`Readings from ${pc.name}`}
+                    sideOffset={8}
+                    collisionPadding={{ top: 64, bottom: 12, left: 12, right: 12 }}
+                  >
+                    <PcDetails pc={pc} />
+                  </PopoverContent>
+                </Popover>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+
       <ToggleGroup
         type="single"
         spacing={1}
@@ -138,47 +160,10 @@ export default function LabRoom() {
       >
         {(Object.keys(STATUS) as Status[]).map((status) => (
           <ToggleGroupItem key={status} value={status} className="lp-filter-item">
-            <Screen status={status} />
-            {STATUS[status]} <b>{PCS.filter((pc) => pc.status === status).length}</b>
+            <Mark kind={status} /> <b>{PCS.filter((pc) => pc.status === status).length}</b>
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-
-      <div
-        ref={roomRef}
-        role="group"
-        aria-label="Lab room with 24 demo PCs. Use the arrow keys to move between them."
-        className="lp-seats"
-        onKeyDown={moveFocus}
-      >
-        {PCS.map((pc, i) => (
-          <Popover key={pc.name}>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                className="lp-seat"
-                tabIndex={i === current ? 0 : -1}
-                onFocus={() => setCurrent(i)}
-                data-dim={filter !== "" && filter !== pc.status ? "" : undefined}
-                aria-label={`${pc.name}, ${STATUS[pc.status]}`}
-                style={{ "--row": Math.floor(i / 6) } as React.CSSProperties}
-              >
-                <Screen status={pc.status} bars={[pc.cpu, pc.memory, pc.disk]} />
-                <span className="lp-seat-number">{i + 1}</span>
-              </button>
-            </PopoverTrigger>
-            <PopoverContent
-              className="lp-portal lp-pc"
-              aria-label={`Readings from ${pc.name}`}
-              sideOffset={8}
-              collisionPadding={{ top: 64, bottom: 12, left: 12, right: 12 }}
-            >
-              <PcDetails pc={pc} />
-            </PopoverContent>
-          </Popover>
-        ))}
-      </div>
-
       <p className="lp-room-note">Demo data. Select a PC to see everything LabGuard reads.</p>
     </div>
   );

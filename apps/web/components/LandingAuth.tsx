@@ -13,6 +13,8 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { api, type UserOut } from "../lib/api";
+import { Logo } from "./Logo";
+import { ThemeToggle } from "./Theme";
 
 let inflightAuth: Promise<UserOut | null> | null = null;
 
@@ -63,6 +65,7 @@ export function LandingHeroAuth({ compact = false }: { compact?: boolean }) {
 export function LandingNavAuth({ links }: { links: [label: string, href: string][] }) {
   return (
     <div className="lp-nav-actions">
+      <ThemeToggle />
       <LandingHeroAuth compact />
       <Sheet>
         <SheetTrigger className="lp-menu-button" aria-label="Menu">
@@ -70,12 +73,14 @@ export function LandingNavAuth({ links }: { links: [label: string, href: string]
         </SheetTrigger>
         <SheetContent side="top" className="lp-portal lp-menu" aria-describedby={undefined}>
           <SheetHeader>
-            <SheetTitle>LabGuard</SheetTitle>
+            <SheetTitle>
+              <Logo />
+            </SheetTitle>
           </SheetHeader>
           <nav aria-label="Page sections">
             {links.map(([label, href]) => (
               <SheetClose asChild key={href}>
-                <a href={href}>{label}</a>
+                <Link href={href}>{label}</Link>
               </SheetClose>
             ))}
           </nav>

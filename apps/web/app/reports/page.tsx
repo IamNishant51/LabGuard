@@ -1,15 +1,24 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRequireAuth } from "../../components/TopBar";
-import {
-  ALERT_STATES,
-  SEVERITIES,
-  api,
-  type DeviceOut,
-  type LabOut,
-} from "../../lib/api";
+import { DownloadIcon } from "lucide-react";
+import { AuthPending, Choice, PageHeader, byHost, byLabel, byName } from "../../components/Kit";
+import { Button } from "@/components/ui/button";
+import { api, type DeviceOut, type LabOut } from "../../lib/api";
+import { useRequireAuth } from "../../lib/auth";
 import { SEVERITY_LABEL, STATE_LABEL } from "../../lib/lifecycle";
+
+const COLUMNS = [
+  "Incident ID",
+  "Lab",
+  "Title",
+  "Description",
+  "Severity",
+  "State",
+  "Alert count",
+  "Times",
+  "How it was fixed",
+];
 
 export default function ReportsPage() {
   const auth = useRequireAuth();
@@ -64,15 +73,7 @@ export default function ReportsPage() {
     return () => controller.abort();
   }, [auth.state, labId, deviceId, stateFilter, severityFilter]);
 
-  if (auth.state === "loading") return <p>Checking sign-in…</p>;
-  if (auth.state === "denied") return <p>Redirecting to login…</p>;
-  if (auth.state === "error")
-    return (
-      <div className="box" role="alert">
-        <p>Could not verify sign-in.</p>
-        <p className="muted">{auth.message}</p>
-      </div>
-    );
+  if (auth.state !== "ok") return <AuthPending auth={auth} />;
 
   const href = api.incidentCsvUrl({
     lab_id: labId || undefined,
@@ -82,102 +83,67 @@ export default function ReportsPage() {
   });
 
   return (
-    <div className="fade-in">
-      <h1>Download Lab Reports</h1>
-      <p className="page-sub">
-        Filter problem tickets below and download a spreadsheet file (CSV) ready for Excel or Google Sheets.
-      </p>
+    <>
+      <PageHeader title="Reports" sub="Download incidents as a CSV file for Excel or Google Sheets." />
 
-      <div className="filters">
-        <div className="field">
-          <span>
-            <label htmlFor="lab">Lab</label>
-          </span>
-          <select
-            id="lab"
-            value={labId}
-            onChange={(e) => {
-              setLabId(e.target.value);
-              setDeviceId("");
-            }}
-          >
-            <option value="">All labs</option>
-            {labs.map((lab) => (
-              <option key={lab.id} value={lab.id}>
-                {lab.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <span>
-            <label htmlFor="device">Computer</label>
-          </span>
-          <select id="device" value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
-            <option value="">All computers</option>
-            {devices.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.hostname}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <span>
-            <label htmlFor="report-state">State</label>
-          </span>
-          <select
-            id="report-state"
-            value={stateFilter}
-            onChange={(e) => setStateFilter(e.target.value)}
-          >
-            <option value="">All states</option>
-            {ALERT_STATES.map((s) => (
-              <option key={s} value={s}>
-                {STATE_LABEL[s]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <span>
-            <label htmlFor="report-severity">Severity</label>
-          </span>
-          <select
-            id="report-severity"
-            value={severityFilter}
-            onChange={(e) => setSeverityFilter(e.target.value)}
-          >
-            <option value="">All severities</option>
-            {SEVERITIES.map((s) => (
-              <option key={s} value={s}>
-                {SEVERITY_LABEL[s]}
-              </option>
-            ))}
-          </select>
-        </div>
+      <div className="mb-6 flex flex-wrap gap-2">
+        <Choice
+          id="lab"
+          label="Lab"
+          filter
+          value={labId}
+          onChange={(value) => {
+            setLabId(value);
+            setDeviceId("");
+          }}
+          options={[["", "All labs"], ...byName(labs)]}
+        />
+        <Choice
+          id="device"
+          label="Computer"
+          filter
+          value={deviceId}
+          onChange={setDeviceId}
+          options={[["", "All computers"], ...byHost(devices)]}
+        />
+        <Choice
+          id="report-state"
+          label="State"
+          filter
+          value={stateFilter}
+          onChange={setStateFilter}
+          options={[["", "All states"], ...byLabel(STATE_LABEL)]}
+        />
+        <Choice
+          id="report-severity"
+          label="Severity"
+          filter
+          value={severityFilter}
+          onChange={setSeverityFilter}
+          options={[["", "All severities"], ...byLabel(SEVERITY_LABEL)]}
+        />
       </div>
 
-      <div className="panel">
-        <p className="big-count">
-          {matching === null
-            ? "—"
-            : `${matching} incident${matching === 1 ? "" : "s"}`}
-        </p>
-        <p className="muted">
-          {matching === null
-            ? "Choose filters, then download the export."
-            : "match the current filters."}
-        </p>
-        <p style={{ marginTop: "16px" }}>
-          <a className="btn-primary" href={href} download="incidents.csv">
-            Download CSV for Excel
-          </a>
-        </p>
-        <p className="muted" style={{ fontSize: "12.5px" }}>
-          Includes: ticket ID, lab name, title, description, severity, status, alert count, timestamps, and fix notes.
-        </p>
+      <div className="rounded-2xl bg-secondary px-6 py-8 sm:px-10 sm:py-10">
+        <div className="flex flex-wrap items-center justify-between gap-6">
+          <p className="text-[28px] font-semibold tracking-[-0.03em]" role="status">
+            {matching === null ? "Incidents" : `${matching} incident${matching === 1 ? "" : "s"}`}{" "}
+            <span className="font-normal text-muted-foreground">in this file</span>
+          </p>
+          <Button asChild>
+            <a href={href} download="incidents.csv">
+              <DownloadIcon aria-hidden="true" />
+              Download CSV
+            </a>
+          </Button>
+        </div>
+        <p className="mt-8 mb-2 text-muted-foreground">Columns</p>
+        <ul className="flex flex-wrap gap-x-6 gap-y-1">
+          {COLUMNS.map((column) => (
+            <li key={column}>{column}</li>
+          ))}
+        </ul>
       </div>
-    </div>
+    </>
   );
 }

@@ -114,6 +114,21 @@ Record date, context, decision, and consequences for new decisions.
 - Magic UI's Terminal was planned but not used: it needs an animation library, hides its text until it animates, and ignores reduced motion. A plain `<pre>` replaces it.
 - New runtime packages: `radix-ui`, `lucide-react`, `class-variance-authority`, `cn`. Everything is bundled, so the page needs no internet.
 
+## ADR-017: One design system for the landing page and the console
+- The console moved to the landing page's look and to shadcn/ui, so ADR-016's split (Tailwind for the landing page only, no page reset) no longer applies. `docs/UI_UX.md` describes the result.
+- Coloured row lines, status badges, summary strips and boxed panels are gone. Status is an icon and a word.
+- The top bar became a side menu. Forms open in side panels, and browser `confirm()` boxes became dialogs.
+- Demo accounts on the sign-in page sign in with one click. They still appear only in demo mode, never in a production build.
+- No new packages. The API and its contracts did not change.
+
+## ADR-018: Logo, dark mode, scroll motion and a setup page
+- The logo is a monitor whose screen comes to a shield point, with a tick. `components/Logo.tsx` draws it and `app/icon.svg` is the browser-tab copy. Change both together.
+- Dark mode uses `next-themes`, the package shadcn/ui documents. It follows the device until someone chooses. The choice stays in that browser's local storage.
+- The landing page uses `gsap` (ScrollTrigger, SplitText) for parallax and `lenis` for smooth scrolling, all in `components/LandingMotion.tsx`. The console does not load them. Both are off for visitors who ask for reduced motion, and the page is complete without JavaScript.
+- GSAP is free to use under its own standard licence, not MIT. The other two are MIT.
+- "How setup works" opens `/setup`. The landing page's console screenshots and install terminal were removed.
+- Landing photos are cut-outs with transparent backgrounds, so they work on both themes.
+
 ## Open decisions
 - Actual lab OS/version and PC count.
 - Internal LAN versus cloud.

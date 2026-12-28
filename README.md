@@ -35,16 +35,16 @@ Double-click **`start-lan.bat`** (Windows). It uses a separate, empty database, 
 | **Admin** | `admin@college.example` | `Password123!456` | Full setup: manage staff accounts, labs, computers, rules, alerts, incidents, and activity history |
 | **Lab Staff** | `instructor@college.example` | `Password123!456` | Handle alerts, create & resolve incidents and export reports in assigned labs. Adding computers and rules needs the Admin role in that lab |
 
-*(Tip: On the Sign-In page, click **Fill form** next to either account so you don't have to type it.)*
+*(Tip: On the Sign-In page, click **Admin demo** or **Staff demo** to sign in without typing.)*
 
 ---
 
 ## How to Use LabGuard (5 Simple Steps)
 
-1. **Sign In** at `http://localhost:3000/login` using the **Admin** or **Lab Staff** button.
+1. **Sign In** at `http://localhost:3000/login` using the **Admin demo** or **Staff demo** button.
 2. **Check Lab Overview** (`/dashboard`) to see how many computers are **Online**, **Delayed**, **Offline**, or **Not connected**, plus any open alerts or incidents.
 3. **Add & Connect a Real PC**:
-   - Open **Computers** (`/devices`) → expand **Add a lab computer** → choose a lab and enter the PC's hostname (run `hostname` in Command Prompt / Terminal).
+   - Open **Computers** (`/devices`) → **Add computer** → choose a lab and enter the PC's hostname (run `hostname` in Command Prompt / Terminal).
    - Click the computer in the list → click **Generate setup key**, then run `connect.bat` (Windows) or `connect.sh` (Ubuntu) on that PC with the address and key shown. Live stats appear within 30 seconds.
 4. **Set Alert Rules** (`/alert-rules`) using 1-click templates (e.g. *High CPU > 85%*, *Disk Full > 90%*, *PC Offline > 2 min*).
 5. **Handle Alerts & Export Reports**:

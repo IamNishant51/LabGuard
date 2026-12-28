@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SkeletonDetail } from "../../components/Skeletons";
-import { API_BASE } from "../../lib/api";
+import { Facts, Notice, PageHeader, RowsSkeleton } from "../../components/Kit";
+import { Button } from "@/components/ui/button";
+import { API_BASE, formatTime } from "../../lib/api";
 
 type Health = { status: string; server_time: string; version: string };
 type State =
@@ -35,42 +36,39 @@ export default function HealthPage() {
     };
   }, []);
 
+  const title = {
+    loading: "Checking the server…",
+    ok: "The server is working",
+    error: "Cannot reach the server",
+  }[state.kind];
+
   return (
-    <div className="fade-in">
-      <h1>System check</h1>
-      <p className="page-sub">
-        Shows whether this page can reach the LabGuard server.
-      </p>
-      {state.kind === "loading" && <SkeletonDetail />}
+    <>
+      <PageHeader title={title} sub="Whether this page can reach the LabGuard server." />
+      {state.kind === "loading" && <RowsSkeleton rows={3} />}
       {state.kind === "ok" && (
-        <div className="panel">
-          <p>
-            <span className="badge badge-online">
-              <span className="pulse-dot" /> Server Connected
-            </span>
-          </p>
-          <dl className="kv">
-            <dt>Server Status</dt>
-            <dd><strong>{state.health.status}</strong></dd>
-            <dt>Server Time (UTC)</dt>
-            <dd className="mono">{state.health.server_time}</dd>
-            <dt>Version</dt>
-            <dd className="mono">{state.health.version}</dd>
-          </dl>
-        </div>
+        <Facts
+          items={[
+            ["Status", state.health.status],
+            ["Server time", formatTime(state.health.server_time)],
+            ["Version", state.health.version],
+          ]}
+        />
       )}
       {state.kind === "error" && (
-        <div className="box" role="alert">
-          <p>Cannot reach the LabGuard server.</p>
-          <p className="muted">
-            On the server PC, start LabGuard again with <code>start-lan.bat</code>,{" "}
-            <code>start.bat</code> or <code>./start.sh</code>. ({state.message})
-          </p>
-          <button type="button" className="ghost" onClick={() => window.location.reload()}>
-            Check Again
-          </button>
-        </div>
+        <Notice
+          tone="bad"
+          title="Start LabGuard again on the server PC."
+          action={
+            <Button type="button" variant="outline" size="sm" onClick={() => window.location.reload()}>
+              Check again
+            </Button>
+          }
+        >
+          Use <code>start-lan.bat</code>, <code>start.bat</code> or <code>./start.sh</code>. (
+          {state.message})
+        </Notice>
       )}
-    </div>
+    </>
   );
 }

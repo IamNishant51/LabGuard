@@ -2,27 +2,41 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRequireAuth } from "../../components/TopBar";
-import SummaryStrip, { stateItems } from "../../components/SummaryStrip";
-import { SkeletonCards, SkeletonTable } from "../../components/Skeletons";
+import { PlusIcon } from "lucide-react";
+import {
+  AuthPending,
+  Choice,
+  CountTabs,
+  Empty,
+  LoadError,
+  Mark,
+  PageHeader,
+  Pager,
+  RowsSkeleton,
+  byHost,
+  byLabel,
+  byName,
+} from "../../components/Kit";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   ALERT_STATES,
   ApiError,
-  SEVERITIES,
   api,
   type DeviceOut,
   type IncidentOut,
   type LabOut,
   formatTime,
 } from "../../lib/api";
-import {
-  SEVERITY_LABEL,
-  STATE_LABEL,
-  canMutate,
-  rowSpine,
-  severityBadge,
-  stateBadge,
-} from "../../lib/lifecycle";
+import { useRequireAuth } from "../../lib/auth";
+import { SEVERITY_LABEL, canMutate } from "../../lib/lifecycle";
 
 const TABLE_PAGE_SIZE = 25;
 const NAME_PAGE_SIZE = 100;
@@ -127,201 +141,108 @@ export default function IncidentsPage() {
     return (id: string) => map.get(id) ?? `${id.slice(0, 8)}…`;
   }, [labs]);
 
-  if (auth.state === "loading") return <p>Checking sign-in…</p>;
-  if (auth.state === "denied") return <p>Redirecting to login…</p>;
-  if (auth.state === "error")
-    return (
-      <div className="box" role="alert">
-        <p>Could not verify sign-in.</p>
-        <p className="muted">{auth.message}</p>
-      </div>
-    );
+  if (auth.state !== "ok") return <AuthPending auth={auth} />;
 
-  const totalPages = Math.max(1, Math.ceil(total / TABLE_PAGE_SIZE));
   const filtered = labId !== "" || deviceId !== "" || stateFilter !== "" || severityFilter !== "";
 
   return (
-    <div className="fade-in">
-      <div className="page-head">
-        <div>
-          <h1>Incidents</h1>
-          <p className="page-sub">
-            Group related alerts to track one problem and record how it was fixed.
-          </p>
-        </div>
+    <>
+      <PageHeader title="Incidents" sub="Group related alerts, then record how the problem was fixed.">
         {canMutate(auth.user) && (
-          <Link href="/incidents/new" className="btn-primary">
-            New incident
-          </Link>
+          <Button asChild size="sm">
+            <Link href="/incidents/new">
+              <PlusIcon aria-hidden="true" />
+              New incident
+            </Link>
+          </Button>
         )}
-      </div>
+      </PageHeader>
 
-      {state === "loading" && (
-        <div className="fade-in">
-          <SkeletonCards count={3} />
-          <SkeletonTable columns={6} rows={8} />
-        </div>
-      )}
-      {state === "error" && (
-        <div className="box" role="alert">
-          <p>Could not load incidents.</p>
-          <p className="muted">{message}</p>
-          <button
-            type="button"
-            className="ghost"
-            onClick={() => {
-              runLoad();
-            }}
-          >
-            Retry
-          </button>
-        </div>
-      )}
+      {state === "loading" && <RowsSkeleton rows={8} />}
+      {state === "error" && <LoadError what="incidents" message={message} onRetry={runLoad} />}
       {state === "ok" && (
         <>
-          <SummaryStrip
+          <CountTabs
             label="Filter incidents by state"
-            items={stateItems(counts)}
-            active={stateFilter}
+            items={ALERT_STATES.map((kind) => ({ kind, count: counts[kind] ?? 0 }))}
+            value={stateFilter}
             onPick={setStateFilter}
           />
 
-          <div className="filters">
-            <div className="field">
-              <span>
-                <label htmlFor="lab">Lab</label>
-              </span>
-              <select
-                id="lab"
-                value={labId}
-                onChange={(e) => {
-                  setLabId(e.target.value);
-                  setDeviceId("");
-                }}
-              >
-                <option value="">All labs</option>
-                {labs.map((lab) => (
-                  <option key={lab.id} value={lab.id}>
-                    {lab.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <span>
-                <label htmlFor="device">Computer</label>
-              </span>
-              <select id="device" value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
-                <option value="">All computers</option>
-                {devices.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.hostname}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <span>
-                <label htmlFor="incident-state">State</label>
-              </span>
-              <select
-                id="incident-state"
-                value={stateFilter}
-                onChange={(e) => setStateFilter(e.target.value)}
-              >
-                <option value="">All states</option>
-                {ALERT_STATES.map((s) => (
-                  <option key={s} value={s}>
-                    {STATE_LABEL[s]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <span>
-                <label htmlFor="severity">Severity</label>
-              </span>
-              <select
-                id="severity"
-                value={severityFilter}
-                onChange={(e) => setSeverityFilter(e.target.value)}
-              >
-                <option value="">All severities</option>
-                {SEVERITIES.map((s) => (
-                  <option key={s} value={s}>
-                    {SEVERITY_LABEL[s]}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="mb-5 flex flex-wrap gap-2">
+            <Choice
+              id="lab"
+              label="Lab"
+              filter
+              value={labId}
+              onChange={(value) => {
+                setLabId(value);
+                setDeviceId("");
+              }}
+              options={[["", "All labs"], ...byName(labs)]}
+            />
+            <Choice
+              id="device"
+              label="Computer"
+              filter
+              value={deviceId}
+              onChange={setDeviceId}
+              options={[["", "All computers"], ...byHost(devices)]}
+            />
+            <Choice
+              id="severity"
+              label="Severity"
+              filter
+              value={severityFilter}
+              onChange={setSeverityFilter}
+              options={[["", "All severities"], ...byLabel(SEVERITY_LABEL)]}
+            />
           </div>
 
           {rows.length === 0 ? (
-            <div className="panel">
-              <p>{filtered ? "No incidents match these filters." : "No incidents so far."}</p>
-            </div>
+            <Empty title={filtered ? "No incidents match" : "No incidents so far"}>
+              {filtered
+                ? "Clear a filter to see more incidents."
+                : "Create one when several alerts point to the same problem."}
+            </Empty>
           ) : (
-            <div className="table-wrap">
-              <table className="grid">
-                <thead>
-                  <tr>
-                    <th scope="col">Title</th>
-                    <th scope="col">State</th>
-                    <th scope="col">Severity</th>
-                    <th scope="col">Lab</th>
-                    <th scope="col">Alerts</th>
-                    <th scope="col">Created</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((incident) => (
-                    <tr key={incident.id} className={rowSpine(incident.state)}>
-                      <td>
-                        <Link href={`/incidents/${incident.id}`}>{incident.title}</Link>
-                      </td>
-                      <td>
-                        <span className={stateBadge(incident.state)}>
-                          {STATE_LABEL[incident.state] ?? incident.state}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={severityBadge(incident.severity)}>
-                          {SEVERITY_LABEL[incident.severity] ?? incident.severity}
-                        </span>
-                      </td>
-                      <td>{labName(incident.lab_id)}</td>
-                      <td className="num">{incident.alert_count}</td>
-                      <td>{formatTime(incident.created_at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col">Incident</TableHead>
+                  <TableHead scope="col">State</TableHead>
+                  <TableHead scope="col">Severity</TableHead>
+                  <TableHead scope="col">Lab</TableHead>
+                  <TableHead scope="col">Alerts</TableHead>
+                  <TableHead scope="col">Created</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((incident) => (
+                  <TableRow key={incident.id}>
+                    <TableCell className="min-w-56 whitespace-normal">
+                      <Link href={`/incidents/${incident.id}`} className="row-link">
+                        {incident.title}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      <Mark kind={incident.state} />
+                    </TableCell>
+                    <TableCell>
+                      <Mark kind={incident.severity} />
+                    </TableCell>
+                    <TableCell>{labName(incident.lab_id)}</TableCell>
+                    <TableCell>{incident.alert_count}</TableCell>
+                    <TableCell>{formatTime(incident.created_at)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
 
-          <div className="pager">
-            <button
-              type="button"
-              className="ghost"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              Previous
-            </button>
-            <span>
-              Page {page} of {totalPages} · {total} incident{total === 1 ? "" : "s"}
-            </span>
-            <button
-              type="button"
-              className="ghost"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            >
-              Next
-            </button>
-          </div>
+          <Pager page={page} pageSize={TABLE_PAGE_SIZE} total={total} noun="incident" onPage={setPage} />
         </>
       )}
-    </div>
+    </>
   );
 }

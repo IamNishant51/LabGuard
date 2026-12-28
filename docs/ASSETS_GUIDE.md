@@ -1,5 +1,39 @@
 # LabGuard Landing Page Visual Assets Guide
 
+> **What the page uses now:** `lab-monitor.webp`, `lab-desk.webp`, `privacy.webp` and `questions.webp`. They are cut-outs with transparent backgrounds. The first two come from the original PNG files of assets 1 and 5 below. The last two were generated with Gemini from the prompts in the next section. The older specifications below are kept for reference.
+
+## Cut-outs for the privacy and questions sections
+
+Export as PNG at the highest resolution. Convert to WebP, save as `privacy.webp` and `questions.webp`, and update `width` and `height` in `app/page.tsx`. If the tool paints a grey checkerboard instead of real transparency, ask for a plain, flat white background and remove it afterwards.
+
+### "It watches machines, not people."
+
+```
+Ultra-realistic studio product photograph of one object group: a slim silver aluminium desktop monitor on a flat metal stand, with a small matte aluminium privacy shutter closed over its webcam at the top edge. The dark screen shows only three simple rounded horizontal bars in soft green, like hardware levels. In front of the stand sits a small solid aluminium padlock with one tiny blue status light (#0066cc). The idea: the machine is measured, the person stays private.
+
+Style: premium minimal industrial design, bead-blasted matte aluminium, dark glass and a small touch of light oak, precise edges, clean and calm. Soft diffused studio light from the upper left, gentle highlights, natural colours, 85mm lens, everything in sharp focus. Three-quarter view from slightly above, turned a little to the right.
+
+Background: fully transparent (PNG with alpha channel). Isolated cut-out only: no backdrop, no floor, no table, no wall, no cast shadow, no reflection, no glow around the object. Clean, crisp edges that look right on both a white page and a near-black page.
+
+Composition: landscape 3:2, whole object visible, centred, with a small even margin, nothing cropped. Highest resolution, 4K.
+
+Do not include: people, faces, hands, eyes, any text, letters, numbers, logos, brand marks, watermark, checkerboard pattern, neon, holograms, cartoon or plastic toy look.
+```
+
+### "Common questions."
+
+```
+Ultra-realistic studio product photograph of one object group: three thick rounded cards standing at a slight angle in a small light oak holder, like index cards. The two back cards are matte aluminium. The front card is frosted glass with one raised question mark in its centre, softly lit from inside in blue (#0066cc). One blue network cable with a clear connector curls neatly against the base. The idea: clear, simple answers about lab computers.
+
+Style: premium minimal industrial design, bead-blasted matte aluminium, dark glass and a small touch of light oak, precise edges, clean and calm. Soft diffused studio light from the upper left, gentle highlights, natural colours, 85mm lens, everything in sharp focus. Three-quarter view from slightly above, turned a little to the right.
+
+Background: fully transparent (PNG with alpha channel). Isolated cut-out only: no backdrop, no floor, no table, no wall, no cast shadow, no reflection, no glow around the object. Clean, crisp edges that look right on both a white page and a near-black page.
+
+Composition: landscape 3:2, whole object visible, centred, with a small even margin, nothing cropped. Highest resolution, 4K.
+
+Do not include: people, hands, speech bubbles, any words, letters or numbers other than the single question mark, logos, brand marks, watermark, checkerboard pattern, neon, holograms, cartoon or plastic toy look.
+```
+
 This guide defines the 5 primary visual assets and the OpenGraph social card for the LabGuard landing page, strictly adhering to the **Apple Design System** specified in [docs/DESIGN.md](file:///C:/Users/nisha/Desktop/LabGuard-OpenCode-Starter/docs/DESIGN.md).
 
 ---

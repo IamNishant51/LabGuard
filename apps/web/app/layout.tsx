@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import TopBar from "../components/TopBar";
+import AppShell from "../components/AppShell";
+import { ThemeProvider } from "../components/Theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -12,13 +13,17 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body>
-        <a href="#content" className="skip-link">
+        <a
+          href="#content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[200] focus:rounded-lg focus:bg-foreground focus:px-4 focus:py-2.5 focus:text-background"
+        >
           Skip to content
         </a>
-        <TopBar />
-        <main id="content" tabIndex={-1}>{children}</main>
+        <ThemeProvider>
+          <AppShell>{children}</AppShell>
+        </ThemeProvider>
       </body>
     </html>
   );

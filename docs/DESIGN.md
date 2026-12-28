@@ -562,12 +562,12 @@ The structural breakpoints that matter for agents: 1440px (content lock), 1068px
 - The exact backdrop-filter blur radius on `{component.sub-nav-frosted}` and `{component.floating-sticky-bar}` is platform-dependent; production CSS uses `saturate(180%) blur(20px)` as a typical baseline but the value isn't formalized as a token.
 
 ## LabGuard landing page: how these rules are applied
-- The product comes first. The first screen is a 24-seat demo lab (`components/LabRoom.tsx`) that always says "Demo data". It uses the console's four statuses and colours, and each status also has its own shape or icon and a word.
+- The product comes first. The first screen is the headline above a 24-seat demo lab (`components/LabRoom.tsx`): three rows of desks, larger towards the front, four seats a row on phones. It always says "Demo data". It uses the console's four statuses and colours, and each status also has its own shape or icon and a word.
 - Each online monitor shows three bars: that PC's CPU, memory and disk.
-- Colour is Action Blue for actions, status colours for PCs, and one oak tone (`#dcc4a0`) for the desks. Sections are light. The only dark surface drawn in CSS is the setup output panel.
-- Type is self-hosted Inter (`public/fonts/inter-latin.woff2`), so the page looks the same on Windows and Ubuntu without internet. Headlines go up to 72px.
-- Buttons, tabs, accordion, pop-ups, menu, filters and badges are shadcn/ui components copied into `components/ui`. Change them there. Tokens are named `--lp-*` in `app/landing.css` because the console already uses `--primary`, `--border` and `--muted`.
-- Tailwind is for the landing page only. Its page reset is left out, and `globals.css` sits in the `base` layer, so the console keeps its own styles.
-- One animation: the monitors switch on row by row. It is off when the visitor asks for reduced motion.
-- Four photos from `public/images` support the text. The footer has no image and says the photos are illustrations. Console screenshots are real and labelled as demo data.
-- From 834px wide, each part fills the window below the menu bar (`--page` in `landing.css`). Taller content still makes its part grow. Phones use natural heights.
+- Colour is Action Blue for actions, status colours for PCs, and one oak tone (`#dcc4a0`) for the desks. Sections follow the light or dark theme. The footer is dark in both.
+- Type is self-hosted Inter (`public/fonts/inter-latin.woff2`), so the page looks the same on Windows and Ubuntu without internet. Headlines go up to 72px, and the first one to 132px.
+- Buttons, tabs, accordion, pop-ups, menu, filters and badges are shadcn/ui components copied into `components/ui`. Change them there. The `--lp-*` names in `app/landing.css` point to the shared tokens in `app/globals.css`.
+- Tailwind, its page reset, the tokens and the font are shared with the console (ADR-017).
+- Motion: the monitors switch on row by row, and `components/LandingMotion.tsx` adds smooth scrolling and parallax. `data-drift` moves an element against the scroll; `data-words` lights a heading word by word. All of it is off when the visitor asks for reduced motion.
+- Four cut-out photos from `public/images` support the text. They have transparent backgrounds so they work on both themes. The footer has no photo. It ends with the LabGuard name in quiet grey.
+- From 834px wide, each part fills the window below the menu bar (`--page` in `landing.css`). Taller content still makes its part grow, except the setup photo, which is cropped at the bottom. Phones use natural heights.

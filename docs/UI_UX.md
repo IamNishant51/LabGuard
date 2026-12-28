@@ -1,46 +1,37 @@
-# UI/UX design system
+# UI/UX: the console
+
+This covers every signed-in page, sign-in, the help guide and the system check. The landing page follows `DESIGN.md`. Both share the tokens in `apps/web/app/globals.css`.
 
 ## Direction
-A dignified, authoritative collegiate operations tool designed for university and college computer lab administrators, faculty, and IT staff. Optimize for scanability, dense and readable data ledgers, clear hardware health, and quick operator workflows. Strictly avoid generic AI-generated dashboard tropes: no decorative blobs, floating glassmorphism blur cards, glowing neon borders, giant hero artwork, or meaningless cards.
+One white sheet. Labs look like labs: each PC is a small monitor on an oak desk, and it links to that PC. Everything else is type, space and thin grey lines. The page answers its question in the title ("4 of 7 computers online").
 
-## Tokens (Collegiate Fleet Operations System)
-- Background `#F4F6FA`, surface `#FFFFFF`, inset wash `#EDF2F7`
-- Foreground `#0F172A`, muted text `#475569` (high contrast WCAG AA compliant)
-- Border `#D1D9E2`, strong border `#94A3B8`, subtle border `#E2E8F0`
-- Collegiate Ink `#0C1A2E` (top bar, primary buttons), ink hover `#07101D`, ink mid `#162A45`
-- Signal `#D97706` (active-nav indicator, items requiring intervention)
-- Focus `#2563EB` (visible 2px focus ring with 2px offset everywhere)
-- Status stamps (accessible tinted fill + border + text label together):
-  - ok / online: Oxford Forest `#15803D` on `#ECFDF5`, border `#A7F3D0`
-  - warn / stale: Collegiate Amber `#B45309` on `#FFFBEB`, border `#FDE68A`
-  - bad / offline: Cardinal Crimson `#B91C1C` on `#FEF2F2`, border `#FECACA`
-  - info / queued: Academic Cobalt `#1D4ED8` on `#EFF6FF`, border `#BFDBFE`
-  - neutral / deactivated: Slate `#475569` on `#F1F5F9`, border `#CBD5E1`
-- Radius: `4px` (stamps/inputs), `8px` (cards/panels), `12px` (modals); mono stack for hostnames, IDs, IPs, and timestamps.
-- Light scheme only. No dark scheme is implemented.
+Not used: coloured lines beside table rows, boxes around every section, rows of number cards, badges with filled backgrounds, gradients, blobs, glass or glow.
 
-## Motion & Subtle Micro-Interactions (Native CSS, Zero Dependency)
-- **Skeleton Shimmer**: Zero-layout-shift shimmering placeholders (`@keyframes shimmer` 1.8s) for summary cards, ledger tables, charts, and detail views while fetching data.
-- **Live Heartbeat Pulse**: Real-time pulsating emerald indicator (`@keyframes pulseDot`) next to active online workstations.
-- **Micro-Transitions**: Fast 140ms `ease` on buttons, row hover highlights, select menus, and link underlines.
-- **Action Spinners**: Compact rotating loader (`.spin`) for in-flight button actions (e.g. Syncing, Acknowledging, Enrolling).
-- **Smooth Entry**: Subtle 200ms cubic-bezier entry (`.fade-in`) on page navigation.
-- **Accessibility**: `@media (prefers-reduced-motion: reduce)` strictly eliminates all transitions, shimmers, and animations.
+## Tokens
+- Ink `#1d1d1f`, softer text `#333336`, muted text `#5f5f64`. Page white, side menu and panels parchment `#f5f5f7`.
+- One accent, blue `#0066cc`: primary buttons, links, focus, chart lines and the current page's icon.
+- Status colours belong to status only: green online or resolved, amber delayed or acknowledged, red offline, open or critical. Readings turn amber or red only above their limit.
+- Oak `#dcc4a0` is only for desks.
+- Lines are faint grey and only separate rows. Radius: 10px fields, 16px panels, full pill for buttons and filters.
+- Light and dark. The theme button offers Light, Dark or Same as device (`components/Theme.tsx`, next-themes as in shadcn/ui). The values above are the light ones; `.dark` in `globals.css` holds the dark ones. In dark, every page, section and menu has one background, `#1d1d20`; panels (`--panel`), controls and pop-ups are a step lighter so they stay visible. Use a token for every colour, never a hex value or `white`. Filled buttons use `--blue-fill`, because the dark theme's text blue is too light to sit behind white text.
 
-## Typography
-Use system sans-serif (offline-safe); mono only for IDs, hostnames, agent versions, and timestamps.
-- Page title 24px, weight 700.
-- Section title 15px, weight 600, sentence case.
-- Body 14px, line-height 1.55.
-- Table 13.5px; `th` 12px/600, sentence case.
-- Numbers and timestamps use `font-variant-numeric: tabular-nums` for alignment.
+## Type
+Self-hosted Inter, so it looks the same on Windows and Ubuntu without internet. Page title 28px, section title 18px, body and tables 14px. Numbers use tabular figures. Monospace is only for commands and file names.
 
-## Layout
-- Desktop content max width 1280px.
-- Top bar 60px with the product name, user avatar with role chip (`Admin` / `Staff` / `Viewer`), and mobile overflow menu.
-- Tables are ledgers: inset header row, sticky headers on desktop, row hover, and a 3px colored status spine on the first cell.
-- Counts sit in one summary strip (`SummaryStrip`), and each count opens or filters the list it counts.
-- Responsive horizontal table wrapper with smooth scroll.
+## Components
+- `components/ui` holds shadcn/ui components (Radix underneath): table, select, sheet, alert dialog, tabs, switch, checkbox, dropdown menu, input. Change them there.
+- `components/Kit.tsx` holds LabGuard's own pieces. Reuse these before writing new ones:
+  - `Mark`: a status as icon and word. Status is never colour alone.
+  - `Screen`: a PC's monitor. The landing page uses the same one.
+  - `PageHeader`, `Facts`, `Notice`, `Empty`, `LoadError`, `RowsSkeleton`, `Field`, `Choice`, `SearchInput`, `CountTabs`, `Pager`.
+  - `FormSheet`: forms open in a side panel, so the list stays in view.
+  - `ConfirmButton`: asks before anything that stops a PC, an account or an incident.
+- `components/AppShell.tsx` is the frame: side menu on wide screens, menu button on small ones, account menu at the bottom with Log out.
 
-## Done checklist
-API-backed values; keyboard-only navigation; accessible contrast; skeleton loading states on all asynchronous data; subtle restrained micro-animations; zero external CSS or icon libraries.
+## Rules
+- Every value comes from the API. Loading, empty and error states exist on every list, and errors offer a retry.
+- Everything works by keyboard, with a visible focus ring. Touch targets are 44px on small screens.
+- Wide tables scroll inside themselves. The page never scrolls sideways.
+- Motion lasts 150 to 300ms and shows a change of state. It is off when the visitor asks for reduced motion.
+- Sign-in is a form beside the lab after hours. Each finished field switches on a row of PCs. The lab side is dark in both themes.
+- `/setup` is the full setup guide and is open to everyone. Keep it in step with `COLLEGE_TEST_GUIDE.md`.

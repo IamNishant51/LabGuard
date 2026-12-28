@@ -1,8 +1,28 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRequireAuth } from "../../components/TopBar";
-import { SkeletonTable } from "../../components/Skeletons";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  AuthPending,
+  Choice,
+  Empty,
+  Field,
+  FormSheet,
+  LoadError,
+  Mark,
+  Notice,
+  PageHeader,
+  Pager,
+  RowsSkeleton,
+  byHost,
+  byLabel,
+  byName,
+  type Option,
+} from "../../components/Kit";
+import { useRequireAuth } from "../../lib/auth";
 import {
   ALERT_METRICS,
   ApiError,
@@ -15,7 +35,7 @@ import {
   type DeviceOut,
   type LabOut,
 } from "../../lib/api";
-import { SEVERITY_LABEL, canMutate, rowSpine, severityBadge, shortId } from "../../lib/lifecycle";
+import { SEVERITY_LABEL, canMutate, shortId } from "../../lib/lifecycle";
 
 const TABLE_PAGE_SIZE = 25;
 const NAME_PAGE_SIZE = 100;
@@ -102,6 +122,106 @@ const EMPTY_FORM: RuleForm = {
   isEnabled: true,
 };
 
+type SetRuleForm = React.Dispatch<React.SetStateAction<RuleForm>>;
+
+/** The fields shared by the create and edit forms. Lab and metric are fixed once created. */
+function RuleFields({
+  prefix,
+  form,
+  setForm,
+  labs,
+  deviceOptions,
+}: {
+  prefix: "create" | "edit";
+  form: RuleForm;
+  setForm: SetRuleForm;
+  labs: LabOut[];
+  deviceOptions: Option[];
+}) {
+  const set = (patch: Partial<RuleForm>) => setForm((prev) => ({ ...prev, ...patch }));
+  const id = (field: string) => `${prefix}-${field}`;
+  const creating = prefix === "create";
+  const presence = form.metric === "presence";
+  return (
+    <>
+      {creating && (
+        <Field id={id("lab")} label="Lab">
+          <Choice
+            id={id("lab")}
+            value={form.labId}
+            placeholder="Choose a lab"
+            options={byName(labs)}
+            onChange={(value) => set({ labId: value, deviceId: "" })}
+          />
+        </Field>
+      )}
+      <Field id={id("name")} label="Name">
+        <Input
+          id={id("name")}
+          maxLength={MAX_RULE_NAME_LEN}
+          value={form.name}
+          onChange={(e) => set({ name: e.target.value })}
+        />
+      </Field>
+      <Field id={id("device")} label="Applies to">
+        <Choice
+          id={id("device")}
+          value={form.deviceId}
+          options={deviceOptions}
+          onChange={(value) => set({ deviceId: value })}
+        />
+      </Field>
+      {creating && (
+        <Field id={id("metric")} label="What to check">
+          <Choice
+            id={id("metric")}
+            value={form.metric}
+            options={ALERT_METRICS.map((m) => [m, METRIC_LABEL[m] ?? m] as const)}
+            onChange={(value) =>
+              set(value === "presence" ? { metric: value, consecutiveText: "1" } : { metric: value })
+            }
+          />
+        </Field>
+      )}
+      <Field id={id("threshold")} label={`Alert when over (${presence ? "seconds" : "%"})`}>
+        <Input
+          id={id("threshold")}
+          inputMode="decimal"
+          value={form.thresholdText}
+          onChange={(e) => set({ thresholdText: e.target.value })}
+        />
+      </Field>
+      <Field
+        id={id("consecutive")}
+        label="Checks in a row"
+        hint={presence ? "Must be 1 for check-in rules." : `1 to ${MAX_CONSECUTIVE_SAMPLES}.`}
+      >
+        <Input
+          id={id("consecutive")}
+          inputMode="numeric"
+          value={form.consecutiveText}
+          onChange={(e) => set({ consecutiveText: e.target.value })}
+        />
+      </Field>
+      <Field id={id("severity")} label="Severity">
+        <Choice
+          id={id("severity")}
+          value={form.severity}
+          options={byLabel(SEVERITY_LABEL)}
+          onChange={(value) => set({ severity: value })}
+        />
+      </Field>
+      <Field id={id("enabled")} label="Enabled">
+        <Switch
+          id={id("enabled")}
+          checked={form.isEnabled}
+          onCheckedChange={(checked) => set({ isEnabled: checked })}
+        />
+      </Field>
+    </>
+  );
+}
+
 export default function AlertRulesPage() {
   const auth = useRequireAuth();
   const [labs, setLabs] = useState<LabOut[]>([]);
@@ -115,6 +235,7 @@ export default function AlertRulesPage() {
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
   const [message, setMessage] = useState("");
   const [notice, setNotice] = useState("");
+  const [noticeBad, setNoticeBad] = useState(false);
   const requestId = useRef(0);
 
   const [showCreate, setShowCreate] = useState(false);
@@ -256,12 +377,9 @@ export default function AlertRulesPage() {
     return (id: string) => map.get(id) ?? shortId(id);
   }, [labs]);
 
-  function setField(
-    setter: React.Dispatch<React.SetStateAction<RuleForm>>,
-    key: keyof RuleForm,
-    value: string | boolean
-  ) {
-    setter((prev) => ({ ...prev, [key]: value }));
+  function showNotice(text: string, bad = false) {
+    setNotice(text);
+    setNoticeBad(bad);
   }
 
   async function submitCreate(event: React.FormEvent) {
@@ -291,7 +409,7 @@ export default function AlertRulesPage() {
       });
       setShowCreate(false);
       setCreateForm(EMPTY_FORM);
-      setNotice("Alert rule created.");
+      showNotice("Alert rule created.");
       setPage(1);
       refresh(1);
     } catch (err) {
@@ -351,11 +469,12 @@ export default function AlertRulesPage() {
       const updated = await api.updateAlertRule(editingRule.id, payload);
       setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       setEditingId(null);
-      setNotice("Alert rule updated.");
+      showNotice("Alert rule updated.");
       refresh(page); // re-apply the active filter set to the new state
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
-        setEditError("That rule no longer exists. The list will refresh.");
+        // The sheet closes, so say it on the page.
+        showNotice("That rule no longer exists. The list will refresh.", true);
         setEditingId(null);
         refresh(page);
       } else {
@@ -373,497 +492,217 @@ export default function AlertRulesPage() {
     try {
       const updated = await api.updateAlertRule(rule.id, { is_enabled: !rule.is_enabled });
       setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-      setNotice(updated.is_enabled ? "Alert rule enabled." : "Alert rule disabled.");
+      showNotice(updated.is_enabled ? "Alert rule enabled." : "Alert rule disabled.");
       refresh(page); // re-apply the active filter set to the new state
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Could not change rule state.");
+      showNotice(err instanceof Error ? err.message : "Could not change rule state.", true);
     } finally {
       setTogglingId(null);
     }
   }
 
-  if (auth.state === "loading") return <p>Checking sign-in…</p>;
-  if (auth.state === "denied") return <p>Redirecting to login…</p>;
-  if (auth.state === "error")
-    return (
-      <div className="box" role="alert">
-        <p>Could not verify sign-in.</p>
-        <p className="muted">{auth.message}</p>
-      </div>
-    );
+  if (auth.state !== "ok") return <AuthPending auth={auth} />;
 
-  const totalPages = Math.max(1, Math.ceil(total / TABLE_PAGE_SIZE));
   const filtered = labId !== "" || enabledFilter !== "";
+  const busy = togglingId !== null || saving;
+
+  function openCreate() {
+    setShowCreate(true);
+    setCreateForm((prev) => ({ ...EMPTY_FORM, labId: labId !== "" ? labId : prev.labId }));
+    setCreateError("");
+    setNotice("");
+  }
+
+  const createDeviceOptions: Option[] = [["", "All computers in this lab"], ...byHost(createDevices)];
+  const editDeviceOptions: Option[] =
+    editingRule === null
+      ? []
+      : [
+          [
+            "",
+            editingRule.device_id === null
+              ? "Whole lab (no change)"
+              : `Keep ${deviceName(editingRule.device_id)}`,
+          ],
+          ...byHost(editDevices.filter((d) => d.id !== editingRule.device_id)),
+        ];
 
   return (
     <div className="fade-in">
-      <h1>Alert Rules</h1>
-      <p className="page-sub">
-        Set automatic warning limits for CPU, memory, disk space, or offline computers.
-      </p>
+      <PageHeader title="Alert rules" sub="Limits for CPU, memory, disk space and offline computers.">
+        {mutable && state === "ok" && (
+          <Button size="sm" onClick={openCreate}>
+            New rule
+          </Button>
+        )}
+      </PageHeader>
 
-      {notice !== "" && (
-        <div className="box" role="status">
-          <p>{notice}</p>
-        </div>
-      )}
+      {notice !== "" && <Notice tone={noticeBad ? "bad" : "info"}>{notice}</Notice>}
 
-      {state === "loading" && <SkeletonTable columns={7} rows={6} />}
-      {state === "error" && (
-        <div className="box" role="alert">
-          <p>Could not load alert rules.</p>
-          <p className="muted">{message}</p>
-          <button type="button" className="ghost" onClick={() => refresh(page)}>
-            Retry
-          </button>
-        </div>
-      )}
+      <div className="mb-5 flex flex-wrap gap-2">
+        <Choice
+          id="lab"
+          label="Lab"
+          filter
+          value={labId}
+          onChange={setLabId}
+          options={[["", "All labs"], ...byName(labs)]}
+        />
+        <Choice
+          id="enabled"
+          label="State"
+          filter
+          value={enabledFilter}
+          onChange={setEnabledFilter}
+          options={[
+            ["", "Enabled and disabled"],
+            ["true", "Enabled"],
+            ["false", "Disabled"],
+          ]}
+        />
+      </div>
+
+      {state === "loading" && <RowsSkeleton />}
+      {state === "error" && <LoadError what="alert rules" message={message} onRetry={() => refresh(page)} />}
       {state === "ok" && (
         <>
-          <div className="row-actions">
-            {mutable && !showCreate && (
-              <button type="button" className="primary" onClick={() => {
-                setShowCreate(true);
-                setCreateForm((prev) => ({ ...EMPTY_FORM, labId: labId !== "" ? labId : prev.labId }));
-                setCreateError("");
-                setNotice("");
-              }}>
-                New rule
-              </button>
-            )}
-          </div>
-
-          {showCreate && mutable && (
-            <section className="panel" aria-label="Create alert rule">
-              <h2>Create Alert Rule</h2>
-              <div style={{ marginBottom: "14px" }}>
-                <p className="muted" style={{ fontSize: "12.5px", margin: "0 0 8px" }}>
-                  Quick fill from a common rule (or enter custom values below):
-                </p>
-                <div className="row-actions">
-                  {QUICK_TEMPLATES.map((tpl) => (
-                    <button
-                      key={tpl.label}
-                      type="button"
-                      className="ghost"
-                      onClick={() =>
-                        setCreateForm((prev) => ({
-                          ...prev,
-                          name: tpl.name,
-                          metric: tpl.metric,
-                          thresholdText: tpl.thresholdText,
-                          consecutiveText: tpl.consecutiveText,
-                          severity: tpl.severity,
-                        }))
-                      }
-                    >
-                      {tpl.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <form onSubmit={(e) => void submitCreate(e)}>
-                {createError !== "" && (
-                  <p className="error-text" role="alert">
-                    {createError}
-                  </p>
-                )}
-                <div className="filters">
-                  <div className="field">
-                    <span>
-                      <label htmlFor="create-lab">Lab</label>
-                    </span>
-                    <select
-                      id="create-lab"
-                      value={createForm.labId}
-                      onChange={(e) => {
-                        setField(setCreateForm, "labId", e.target.value);
-                        setField(setCreateForm, "deviceId", "");
-                      }}
-                    >
-                      <option value="">Choose a lab…</option>
-                      {labs.map((lab) => (
-                        <option key={lab.id} value={lab.id}>
-                          {lab.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="field">
-                    <span>
-                      <label htmlFor="create-device">Applies to</label>
-                    </span>
-                    <select
-                      id="create-device"
-                      value={createForm.deviceId}
-                      onChange={(e) => setField(setCreateForm, "deviceId", e.target.value)}
-                    >
-                      <option value="">All computers in this lab</option>
-                      {createDevices.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.hostname}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="field">
-                    <span>
-                      <label htmlFor="create-name">Rule Name (≤100 chars)</label>
-                    </span>
-                    <input
-                      id="create-name"
-                      type="text"
-                      maxLength={MAX_RULE_NAME_LEN}
-                      placeholder="e.g. High CPU Warning"
-                      value={createForm.name}
-                      onChange={(e) => setField(setCreateForm, "name", e.target.value)}
-                    />
-                  </div>
-                  <div className="field">
-                    <span>
-                      <label htmlFor="create-metric">What to check</label>
-                    </span>
-                    <select
-                      id="create-metric"
-                      value={createForm.metric}
-                      onChange={(e) => {
-                        setField(setCreateForm, "metric", e.target.value);
-                        if (e.target.value === "presence") {
-                          setField(setCreateForm, "consecutiveText", "1");
-                        }
-                      }}
-                    >
-                      {ALERT_METRICS.map((m) => (
-                        <option key={m} value={m}>
-                          {METRIC_LABEL[m] ?? m}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="field">
-                    <span>
-                      <label htmlFor="create-threshold">
-                        Alert when over{createForm.metric === "presence" ? " (seconds)" : " (%)"}
-                      </label>
-                    </span>
-                    <input
-                      id="create-threshold"
-                      type="text"
-                      inputMode="decimal"
-                      value={createForm.thresholdText}
-                      onChange={(e) => setField(setCreateForm, "thresholdText", e.target.value)}
-                    />
-                  </div>
-                  <div className="field">
-                    <span>
-                      <label htmlFor="create-consecutive">Checks in a row (1–10)</label>
-                    </span>
-                    <input
-                      id="create-consecutive"
-                      type="text"
-                      inputMode="numeric"
-                      value={createForm.consecutiveText}
-                      onChange={(e) => setField(setCreateForm, "consecutiveText", e.target.value)}
-                    />
-                  </div>
-                  <div className="field">
-                    <span>
-                      <label htmlFor="create-severity">Severity</label>
-                    </span>
-                    <select
-                      id="create-severity"
-                      value={createForm.severity}
-                      onChange={(e) => setField(setCreateForm, "severity", e.target.value)}
-                    >
-                      {SEVERITIES.map((s) => (
-                        <option key={s} value={s}>
-                          {SEVERITY_LABEL[s]}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="field">
-                    <span>
-                      <label htmlFor="create-enabled">Enabled</label>
-                    </span>
-                    <input
-                      id="create-enabled"
-                      type="checkbox"
-                      checked={createForm.isEnabled}
-                      onChange={(e) => setField(setCreateForm, "isEnabled", e.target.checked)}
-                    />
-                  </div>
-                </div>
-                <div className="row-actions">
-                  <button type="submit" className="primary" disabled={creating}>
-                    {creating ? "Creating…" : "Create rule"}
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost"
-                    disabled={creating}
-                    onClick={() => {
-                      setShowCreate(false);
-                      setCreateError("");
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </section>
-          )}
-
-          {editingRule !== null && mutable && (
-            <section className="panel" aria-label={`Edit rule ${editingRule.name}`}>
-              <h2>Edit rule: {editingRule.name}</h2>
-              <p className="muted">
-                Lab, metric, and operator cannot change after creation. Device scope can be
-                narrowed to a device but not cleared back to the whole lab.
-              </p>
-              <form onSubmit={(e) => void submitEdit(e)}>
-                {editError !== "" && (
-                  <p className="error-text" role="alert">
-                    {editError}
-                  </p>
-                )}
-                <div className="filters">
-                  <div className="field">
-                    <span>
-                      <label htmlFor="edit-name">Name (≤100 chars)</label>
-                    </span>
-                    <input
-                      id="edit-name"
-                      type="text"
-                      maxLength={MAX_RULE_NAME_LEN}
-                      value={editForm.name}
-                      onChange={(e) => setField(setEditForm, "name", e.target.value)}
-                    />
-                  </div>
-                  <div className="field">
-                    <span>
-                      <label htmlFor="edit-device">Device scope</label>
-                    </span>
-                    <select
-                      id="edit-device"
-                      value={editForm.deviceId}
-                      onChange={(e) => setField(setEditForm, "deviceId", e.target.value)}
-                    >
-                      {editingRule.device_id === null && (
-                        <option value="">Whole lab (no change)</option>
-                      )}
-                      {editingRule.device_id !== null && (
-                        <option value="">Keep {deviceName(editingRule.device_id)}</option>
-                      )}
-                      {editDevices
-                        .filter((d) => d.id !== editingRule.device_id)
-                        .map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.hostname}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-                  <div className="field">
-                    <span>
-                      <label htmlFor="edit-threshold">
-                        Threshold
-                        {editingRule.metric === "presence" ? " (seconds)" : " (percent)"}
-                      </label>
-                    </span>
-                    <input
-                      id="edit-threshold"
-                      type="text"
-                      inputMode="decimal"
-                      value={editForm.thresholdText}
-                      onChange={(e) => setField(setEditForm, "thresholdText", e.target.value)}
-                    />
-                  </div>
-                  <div className="field">
-                    <span>
-                      <label htmlFor="edit-consecutive">Consecutive samples (1–10)</label>
-                    </span>
-                    <input
-                      id="edit-consecutive"
-                      type="text"
-                      inputMode="numeric"
-                      value={editForm.consecutiveText}
-                      onChange={(e) => setField(setEditForm, "consecutiveText", e.target.value)}
-                    />
-                  </div>
-                  <div className="field">
-                    <span>
-                      <label htmlFor="edit-severity">Severity</label>
-                    </span>
-                    <select
-                      id="edit-severity"
-                      value={editForm.severity}
-                      onChange={(e) => setField(setEditForm, "severity", e.target.value)}
-                    >
-                      {SEVERITIES.map((s) => (
-                        <option key={s} value={s}>
-                          {SEVERITY_LABEL[s]}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="field">
-                    <span>
-                      <label htmlFor="edit-enabled">Enabled</label>
-                    </span>
-                    <input
-                      id="edit-enabled"
-                      type="checkbox"
-                      checked={editForm.isEnabled}
-                      onChange={(e) => setField(setEditForm, "isEnabled", e.target.checked)}
-                    />
-                  </div>
-                </div>
-                <div className="row-actions">
-                  <button type="submit" className="primary" disabled={saving}>
-                    {saving ? "Saving…" : "Save changes"}
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost"
-                    disabled={saving}
-                    onClick={() => {
-                      setEditingId(null);
-                      setEditError("");
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </section>
-          )}
-
-          <div className="filters">
-            <div className="field">
-              <span>
-                <label htmlFor="lab">Lab</label>
-              </span>
-              <select
-                id="lab"
-                value={labId}
-                onChange={(e) => setLabId(e.target.value)}
-              >
-                <option value="">All labs</option>
-                {labs.map((lab) => (
-                  <option key={lab.id} value={lab.id}>
-                    {lab.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <span>
-                <label htmlFor="enabled">State</label>
-              </span>
-              <select
-                id="enabled"
-                value={enabledFilter}
-                onChange={(e) => setEnabledFilter(e.target.value)}
-              >
-                <option value="">Enabled and disabled</option>
-                <option value="true">Enabled</option>
-                <option value="false">Disabled</option>
-              </select>
-            </div>
-          </div>
-
           {rows.length === 0 ? (
-            <div className="panel">
-              <p>{filtered ? "No rules match these filters." : "No alert rules yet. Without a rule, nothing raises an alert."}</p>
-              {filtered && <p className="muted">Clear a filter to see more rules.</p>}
-            </div>
+            <Empty title={filtered ? "No rules match these filters." : "No alert rules yet."}>
+              {filtered ? "Clear a filter to see more rules." : "Without a rule, nothing raises an alert."}
+            </Empty>
           ) : (
-            <div className="table-wrap">
-              <table className="grid">
-                <thead>
-                  <tr>
-                    <th scope="col">Name</th>
-                    <th scope="col">Lab</th>
-                    <th scope="col">Scope</th>
-                    <th scope="col">Alert when</th>
-                    <th scope="col">Severity</th>
-                    <th scope="col">Checks in a row</th>
-                    <th scope="col">State</th>
-                    {mutable && <th scope="col">Actions</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((rule) => (
-                    <tr key={rule.id} className={rowSpine(rule.is_enabled ? rule.severity : "never_seen")}>
-                      <td>{rule.name}</td>
-                      <td>{labName(rule.lab_id)}</td>
-                      <td>{deviceName(rule.device_id)}</td>
-                      <td className="num">
-                        {METRIC_SHORT[rule.metric] ?? rule.metric} over{" "}
-                        {formatThreshold(rule.metric, rule.threshold)}
-                      </td>
-                      <td>
-                        <span className={severityBadge(rule.severity)}>
-                          {SEVERITY_LABEL[rule.severity] ?? rule.severity}
-                        </span>
-                      </td>
-                      <td className="num">{rule.consecutive_samples}</td>
-                      <td>{rule.is_enabled ? "Enabled" : "Disabled"}</td>
-                      {mutable && (
-                        <td>
-                          <button
-                            type="button"
-                            className="ghost"
-                            disabled={togglingId !== null || saving}
-                            onClick={() => startEdit(rule)}
-                          >
-                            Edit
-                          </button>{" "}
-                          <button
-                            type="button"
-                            className="ghost"
-                            disabled={togglingId !== null || saving}
-                            onClick={() => void toggleEnabled(rule)}
-                          >
-                            {togglingId === rule.id
-                              ? "Saving…"
-                              : rule.is_enabled
-                                ? "Disable"
-                                : "Enable"}
-                          </button>
-                        </td>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col">Name</TableHead>
+                  <TableHead scope="col" className="max-sm:hidden">Lab</TableHead>
+                  <TableHead scope="col" className="max-sm:hidden">Applies to</TableHead>
+                  <TableHead scope="col">Alert when</TableHead>
+                  <TableHead scope="col" className="max-sm:hidden">Severity</TableHead>
+                  <TableHead scope="col">State</TableHead>
+                  {mutable && (
+                    <TableHead scope="col">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  )}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((rule) => (
+                  <TableRow key={rule.id}>
+                    <TableCell className="font-medium">{rule.name}</TableCell>
+                    <TableCell className="max-sm:hidden">{labName(rule.lab_id)}</TableCell>
+                    <TableCell className="max-sm:hidden">{deviceName(rule.device_id)}</TableCell>
+                    <TableCell>
+                      {METRIC_SHORT[rule.metric] ?? rule.metric} over{" "}
+                      {formatThreshold(rule.metric, rule.threshold)}
+                      {rule.metric !== "presence" &&
+                        `, ${rule.consecutive_samples} check${rule.consecutive_samples === 1 ? "" : "s"} in a row`}
+                    </TableCell>
+                    <TableCell className="max-sm:hidden">
+                      <Mark kind={rule.severity} />
+                    </TableCell>
+                    <TableCell>
+                      {mutable ? (
+                        <Switch
+                          aria-label={`${rule.name} enabled`}
+                          checked={rule.is_enabled}
+                          disabled={busy}
+                          onCheckedChange={() => void toggleEnabled(rule)}
+                        />
+                      ) : (
+                        <Mark kind={rule.is_enabled ? "enabled" : "disabled"} />
                       )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                    </TableCell>
+                    {mutable && (
+                      <TableCell className="text-right">
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => startEdit(rule)}>
+                          Edit
+                        </Button>
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
 
-          <div className="pager">
-            <button
-              type="button"
-              className="ghost"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              Previous
-            </button>
-            <span>
-              Page {page} of {totalPages} · {total} rule{total === 1 ? "" : "s"}
-            </span>
-            <button
-              type="button"
-              className="ghost"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            >
-              Next
-            </button>
-          </div>
+          {total > 0 && (
+            <Pager page={page} pageSize={TABLE_PAGE_SIZE} total={total} noun="rule" onPage={setPage} />
+          )}
         </>
       )}
+
+      <FormSheet
+        open={showCreate && mutable}
+        onOpenChange={(open) => {
+          if (open || creating) return;
+          setShowCreate(false);
+          setCreateError("");
+        }}
+        title="New rule"
+      >
+        <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="Quick fill">
+          {QUICK_TEMPLATES.map((tpl) => (
+            <Button
+              key={tpl.label}
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                setCreateForm((prev) => ({
+                  ...prev,
+                  name: tpl.name,
+                  metric: tpl.metric,
+                  thresholdText: tpl.thresholdText,
+                  consecutiveText: tpl.consecutiveText,
+                  severity: tpl.severity,
+                }))
+              }
+            >
+              {tpl.label}
+            </Button>
+          ))}
+        </div>
+        <form className="grid gap-5" onSubmit={(e) => void submitCreate(e)}>
+          {createError !== "" && <Notice tone="bad">{createError}</Notice>}
+          <RuleFields
+            prefix="create"
+            form={createForm}
+            setForm={setCreateForm}
+            labs={labs}
+            deviceOptions={createDeviceOptions}
+          />
+          <Button type="submit" size="sm" className="justify-self-start" disabled={creating}>
+            {creating ? "Creating…" : "Create rule"}
+          </Button>
+        </form>
+      </FormSheet>
+
+      <FormSheet
+        open={editingRule !== null && mutable}
+        onOpenChange={(open) => {
+          if (open || saving) return;
+          setEditingId(null);
+          setEditError("");
+        }}
+        title={editingRule === null ? "Edit rule" : `Edit ${editingRule.name}`}
+        description="Lab and metric cannot change after creation. A rule can be narrowed to one computer, but not widened back to the whole lab."
+      >
+        <form className="grid gap-5" onSubmit={(e) => void submitEdit(e)}>
+          {editError !== "" && <Notice tone="bad">{editError}</Notice>}
+          <RuleFields
+            prefix="edit"
+            form={editForm}
+            setForm={setEditForm}
+            labs={labs}
+            deviceOptions={editDeviceOptions}
+          />
+          <Button type="submit" size="sm" className="justify-self-start" disabled={saving}>
+            {saving ? "Saving…" : "Save changes"}
+          </Button>
+        </form>
+      </FormSheet>
     </div>
   );
 }

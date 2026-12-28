@@ -8,7 +8,26 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { useRequireAuth } from "../../components/TopBar";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  AuthPending,
+  Choice,
+  ConfirmButton,
+  Empty,
+  Field,
+  FormSheet,
+  LoadError,
+  Mark,
+  Notice,
+  PageHeader,
+  Pager,
+  RowsSkeleton,
+  SearchInput,
+} from "../../components/Kit";
+import { useRequireAuth } from "../../lib/auth";
 import {
   ApiError,
   api,
@@ -25,34 +44,38 @@ const ROLE_LABEL: Record<string, string> = {
   staff: "Staff (Alerts and incidents)",
   viewer: "Viewer (Read-only)",
 };
+const SHORT_ROLE: Record<string, string> = { admin: "Admin", staff: "Staff", viewer: "Viewer" };
+const ROLE_OPTIONS = ROLES.map((role) => [role, ROLE_LABEL[role]] as const);
 const AUDIT_ACTIONS = [
   { value: "", label: "All activity" },
-  { value: "device.registered", label: "Computer added (device.registered)" },
-  { value: "device.enrollment_issued", label: "Setup key generated (device.enrollment_issued)" },
-  { value: "device.credential_revoked", label: "Setup key revoked (device.credential_revoked)" },
-  { value: "device.updated", label: "Computer edited (device.updated)" },
-  { value: "device.deactivated", label: "Computer disabled (device.deactivated)" },
-  { value: "device.reactivated", label: "Computer enabled (device.reactivated)" },
-  { value: "alert_rule.created", label: "Rule created (alert_rule.created)" },
-  { value: "alert_rule.updated", label: "Rule edited (alert_rule.updated)" },
-  { value: "alert_rule.enabled", label: "Rule enabled (alert_rule.enabled)" },
-  { value: "alert_rule.disabled", label: "Rule disabled (alert_rule.disabled)" },
-  { value: "alert.acknowledged", label: "Alert seen (alert.acknowledged)" },
-  { value: "alert.resolved", label: "Alert fixed (alert.resolved)" },
-  { value: "incident.created", label: "Ticket created (incident.created)" },
-  { value: "incident.updated", label: "Ticket edited (incident.updated)" },
-  { value: "incident.acknowledged", label: "Ticket seen (incident.acknowledged)" },
-  { value: "incident.resolved", label: "Ticket resolved (incident.resolved)" },
-  { value: "incident.alert_attached", label: "Alert attached (incident.alert_attached)" },
-  { value: "lab.created", label: "Lab created (lab.created)" },
-  { value: "lab.updated", label: "Lab updated (lab.updated)" },
-  { value: "lab_member.added", label: "Staff assigned to lab (lab_member.added)" },
-  { value: "lab_member.updated", label: "Lab role changed (lab_member.updated)" },
-  { value: "lab_member.removed", label: "Staff removed from lab (lab_member.removed)" },
-  { value: "user.created", label: "Account created (user.created)" },
-  { value: "user.updated", label: "Account updated (user.updated)" },
+  { value: "device.registered", label: "Computer added" },
+  { value: "device.enrollment_issued", label: "Setup key generated" },
+  { value: "device.credential_revoked", label: "Setup key revoked" },
+  { value: "device.updated", label: "Computer edited" },
+  { value: "device.deactivated", label: "Computer disabled" },
+  { value: "device.reactivated", label: "Computer enabled" },
+  { value: "alert_rule.created", label: "Rule created" },
+  { value: "alert_rule.updated", label: "Rule edited" },
+  { value: "alert_rule.enabled", label: "Rule enabled" },
+  { value: "alert_rule.disabled", label: "Rule disabled" },
+  { value: "alert.acknowledged", label: "Alert seen" },
+  { value: "alert.resolved", label: "Alert fixed" },
+  { value: "incident.created", label: "Ticket created" },
+  { value: "incident.updated", label: "Ticket edited" },
+  { value: "incident.acknowledged", label: "Ticket seen" },
+  { value: "incident.resolved", label: "Ticket resolved" },
+  { value: "incident.alert_attached", label: "Alert attached" },
+  { value: "lab.created", label: "Lab created" },
+  { value: "lab.updated", label: "Lab updated" },
+  { value: "lab_member.added", label: "Staff assigned to lab" },
+  { value: "lab_member.updated", label: "Lab role changed" },
+  { value: "lab_member.removed", label: "Staff removed from lab" },
+  { value: "user.created", label: "Account created" },
+  { value: "user.updated", label: "Account updated" },
 ] as const;
 const AUDIT_PAGE_SIZE = 25;
+const AUDIT_OPTIONS = AUDIT_ACTIONS.map((item) => [item.value, item.label] as const);
+const AUDIT_LABEL: Record<string, string> = Object.fromEntries(AUDIT_OPTIONS);
 
 function errorText(err: unknown, fallback: string): string {
   if (err instanceof ApiError) return err.message;
@@ -79,6 +102,13 @@ export default function AdminPage() {
   const [userMessage, setUserMessage] = useState("");
   const [userError, setUserError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showNewUser, setShowNewUser] = useState(false);
+  const [showNewLab, setShowNewLab] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [auditReloadKey, setAuditReloadKey] = useState(0);
+  const [auditLoaded, setAuditLoaded] = useState(false);
 
   // Labs and members
   const [labs, setLabs] = useState<LabOut[]>([]);
@@ -120,6 +150,8 @@ export default function AdminPage() {
       setAuditRows(result.items);
       setAuditTotal(result.total);
       setAuditPage(result.page);
+      setAuditError("");
+      setAuditLoaded(true);
     },
     []
   );
@@ -127,12 +159,17 @@ export default function AdminPage() {
   useEffect(() => {
     if (auth.state !== "ok" || auth.user?.role !== "admin") return;
     const controller = new AbortController();
-    Promise.all([loadUsers("", controller.signal), loadLabs(controller.signal)]).catch((err) => {
-      if (err instanceof DOMException && err.name === "AbortError") return;
-      setUserError(errorText(err, "Could not load administration data."));
-    });
+    Promise.all([loadUsers("", controller.signal), loadLabs(controller.signal)])
+      .then(() => {
+        setLoaded(true);
+        setLoadError("");
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setLoadError(errorText(err, "Could not load administration data."));
+      });
     return () => controller.abort();
-  }, [auth.state, auth.user?.role, loadUsers, loadLabs]);
+  }, [auth.state, auth.user?.role, loadUsers, loadLabs, reloadKey]);
 
   useEffect(() => {
     if (auth.state !== "ok" || auth.user?.role !== "admin") return;
@@ -142,7 +179,7 @@ export default function AdminPage() {
       setAuditError(errorText(err, "Could not load the audit log."));
     });
     return () => controller.abort();
-  }, [auth.state, auth.user?.role, auditPage, auditAction, loadAudit]);
+  }, [auth.state, auth.user?.role, auditPage, auditAction, loadAudit, auditReloadKey]);
 
   const loadMembers = useCallback(async (labId: string, signal?: AbortSignal) => {
     setMembers(await api.labMembers(labId, signal));
@@ -161,24 +198,14 @@ export default function AdminPage() {
     return () => controller.abort();
   }, [selectedLabId, labs, loadMembers]);
 
-  if (auth.state === "loading") return <p>Checking sign-in…</p>;
-  if (auth.state === "denied") return <p>Redirecting to login…</p>;
-  if (auth.state === "error")
+  if (auth.state !== "ok") return <AuthPending auth={auth} />;
+  if (auth.user?.role !== "admin")
     return (
-      <div className="box" role="alert">
-        <p>Could not verify sign-in.</p>
-        <p className="muted">{auth.message}</p>
-      </div>
-    );
-  if (auth.user === null) return <p>Checking sign-in…</p>;
-  if (auth.user.role !== "admin")
-    return (
-      <div className="panel">
-        <h1>Administration</h1>
-        <p>Only global administrators can manage accounts and labs.</p>
-        <p className="muted">
-          <Link href="/dashboard">Back to overview</Link>
-        </p>
+      <div>
+        <PageHeader title="Administration" sub="Only global administrators can manage accounts and labs." />
+        <Link href="/dashboard" className="link">
+          Back to overview
+        </Link>
       </div>
     );
 
@@ -197,6 +224,7 @@ export default function AdminPage() {
       setNewEmail("");
       setNewName("");
       setNewPassword("");
+      setShowNewUser(false);
       setUserMessage("Account created.");
       await loadUsers();
     } catch (err) {
@@ -265,8 +293,10 @@ export default function AdminPage() {
       });
       setLabName("");
       setLabLocation("");
+      setShowNewLab(false);
       setLabMessage(`Lab “${created.name}” created.`);
       await loadLabs();
+      setMembers([]);
       setSelectedLabId(created.id);
     } catch (err) {
       setLabError(errorText(err, "Could not create the lab."));
@@ -314,7 +344,7 @@ export default function AdminPage() {
   }
 
   async function removeMember(userId: string) {
-    if (selectedLabId === "" || !window.confirm("Remove this member from the lab?")) return;
+    if (selectedLabId === "") return;
     setLabMessage("");
     setLabError("");
     setBusy(true);
@@ -332,475 +362,530 @@ export default function AdminPage() {
   const selectedLab = labs.find((item) => item.id === selectedLabId) ?? null;
   const editing = users.find((item) => item.id === editingId) ?? null;
 
+  function clearUserNotices() {
+    setUserMessage("");
+    setUserError("");
+  }
+
+  function clearLabNotices() {
+    setLabMessage("");
+    setLabError("");
+  }
+
+  function manageLab(labId: string) {
+    clearLabNotices();
+    setMembers([]);
+    setMemberUserId("");
+    setSelectedLabId(labId);
+  }
+
+  const userNotices = (
+    <>
+      {userError !== "" && <Notice tone="bad">{userError}</Notice>}
+      {userMessage !== "" && <Notice>{userMessage}</Notice>}
+    </>
+  );
+  const labNotices = (
+    <>
+      {labError !== "" && <Notice tone="bad">{labError}</Notice>}
+      {labMessage !== "" && <Notice>{labMessage}</Notice>}
+    </>
+  );
+  const userSheetOpen = showNewUser || editing !== null;
+  const labSheetOpen = showNewLab || selectedLab !== null;
+  const initialLoad =
+    loadError !== "" ? (
+      <LoadError
+        what="accounts and labs"
+        message={loadError}
+        onRetry={() => {
+          setLoadError("");
+          setReloadKey((key) => key + 1);
+        }}
+      />
+    ) : !loaded ? (
+      <RowsSkeleton />
+    ) : null;
+
   return (
     <div className="fade-in">
-      <p className="crumb">
-        <Link href="/dashboard">Overview</Link> / Admin &amp; Lab Setup
-      </p>
-      <h1>Admin &amp; Lab Setup</h1>
-      <p className="page-sub">
-        Add staff logins, create computer labs, assign who can manage each lab, and review activity history.
-      </p>
+      <PageHeader title="Administration" sub="Staff accounts, computer labs and activity history." />
 
-      {userError !== "" && (
-        <div className="box" role="alert">
-          <p>{userError}</p>
-        </div>
-      )}
+      <Tabs defaultValue="accounts" className="gap-6">
+        <TabsList>
+          <TabsTrigger value="accounts">Accounts {loaded && usersTotal}</TabsTrigger>
+          <TabsTrigger value="labs">Labs {loaded && labs.length}</TabsTrigger>
+          <TabsTrigger value="activity">Activity {auditLoaded && auditTotal}</TabsTrigger>
+        </TabsList>
 
-      <h2>Staff Accounts ({usersTotal})</h2>
-      <form className="filters" onSubmit={(e) => void createUser(e)}>
-        <div className="field">
-          <label htmlFor="new-email">Email</label>
-          <input
-            id="new-email"
-            type="email"
-            value={newEmail}
-            onChange={(e) => setNewEmail(e.target.value)}
-            required
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="new-name">Display name</label>
-          <input
-            id="new-name"
-            type="text"
-            maxLength={100}
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            required
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="new-role">Global role</label>
-          <select id="new-role" value={newRole} onChange={(e) => setNewRole(e.target.value)}>
-            {ROLES.map((role) => (
-              <option key={role} value={role}>
-                {ROLE_LABEL[role]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="new-password">Password (min 12)</label>
-          <input
-            id="new-password"
-            type="password"
-            minLength={12}
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            required
-          />
-        </div>
-        <button type="submit" className="primary" disabled={busy}>
-          Create account
-        </button>
-      </form>
-      {userMessage !== "" && (
-        <div className="box" role="status">
-          <p>{userMessage}</p>
-        </div>
-      )}
-
-      <form
-        className="filters"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setUserFilter(userQuery.trim());
-          void loadUsers(userQuery.trim()).catch((err) => {
-            setUserError(errorText(err, "Could not load accounts."));
-          });
-        }}
-      >
-        <div className="field">
-          <label htmlFor="user-q">Search email or name</label>
-          <input
-            id="user-q"
-            type="text"
-            value={userQuery}
-            onChange={(e) => setUserQuery(e.target.value)}
-          />
-        </div>
-        <button type="submit" className="ghost">
-          Filter
-        </button>
-        {userFilter !== "" && (
-          <button
-            type="button"
-            className="ghost"
-            onClick={() => {
-              setUserQuery("");
-              setUserFilter("");
-              void loadUsers().catch((err) => {
-                setUserError(errorText(err, "Could not load accounts."));
-              });
-            }}
-          >
-            Clear
-          </button>
-        )}
-      </form>
-
-      <div className="table-wrap">
-        <table className="grid">
-          <thead>
-            <tr>
-              <th scope="col">Email</th>
-              <th scope="col">Name</th>
-              <th scope="col">Role</th>
-              <th scope="col">State</th>
-              <th scope="col">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((user) => (
-              <tr key={user.id} className={user.is_active ? "spine-ok" : "spine-neutral"}>
-                <td>{user.email}</td>
-                <td>{user.display_name}</td>
-                <td>{ROLE_LABEL[user.role] ?? user.role}</td>
-                <td>{user.is_active ? "Active" : "Deactivated"}</td>
-                <td>
-                  <button type="button" className="ghost" onClick={() => startEdit(user)}>
-                    Edit
-                  </button>{" "}
-                  <button
-                    type="button"
-                    className="ghost"
-                    disabled={busy || user.id === auth.user?.id}
-                    onClick={() => void toggleActive(user)}
-                  >
-                    {user.is_active ? "Deactivate" : "Reactivate"}
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {users.length === 0 && (
-              <tr>
-                <td colSpan={5}>No accounts yet.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-      {usersTotal > users.length && (
-        <p className="muted">
-          Showing {users.length} of {usersTotal} accounts; narrow the search to
-          reach the rest.
-        </p>
-      )}
-
-      {editing !== null && (
-        <form className="panel" onSubmit={(e) => void saveEdit(e)}>
-          <h2 className="mt0">Edit {editing.email}</h2>
-          <div className="filters">
-            <div className="field">
-              <label htmlFor="edit-name">Display name</label>
-              <input
-                id="edit-name"
-                type="text"
-                maxLength={100}
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
+        <TabsContent value="accounts">
+          {!userSheetOpen && userNotices}
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setUserError("");
+                setUserFilter(userQuery.trim());
+                void loadUsers(userQuery.trim()).catch((err) => {
+                  setUserError(errorText(err, "Could not load accounts."));
+                });
+              }}
+            >
+              <SearchInput
+                id="user-q"
+                aria-label="Search by email or name"
+                placeholder="Search email or name"
+                value={userQuery}
+                onChange={(e) => setUserQuery(e.target.value)}
               />
-            </div>
-            <div className="field">
-              <label htmlFor="edit-role">Global role</label>
-              <select
-                id="edit-role"
-                value={editRole}
-                onChange={(e) => setEditRole(e.target.value)}
-              >
-                {ROLES.map((role) => (
-                  <option key={role} value={role}>
-                    {ROLE_LABEL[role]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="edit-password">New password (optional, min 12)</label>
-              <input
+              <Button type="submit" variant="secondary" size="sm">
+                Search
+              </Button>
+              {userFilter !== "" && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setUserQuery("");
+                    setUserFilter("");
+                    setUserError("");
+                    void loadUsers().catch((err) => {
+                      setUserError(errorText(err, "Could not load accounts."));
+                    });
+                  }}
+                >
+                  Clear
+                </Button>
+              )}
+            </form>
+            <Button
+              size="sm"
+              onClick={() => {
+                clearUserNotices();
+                setShowNewUser(true);
+              }}
+            >
+              New account
+            </Button>
+          </div>
+
+          {initialLoad ??
+            (users.length === 0 ? (
+              <Empty title={userFilter !== "" ? "No accounts match." : "No accounts yet."} />
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">Account</TableHead>
+                    <TableHead scope="col" className="max-sm:hidden">Role</TableHead>
+                    <TableHead scope="col">State</TableHead>
+                    <TableHead scope="col">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {users.map((user) => (
+                    <TableRow key={user.id}>
+                      <TableCell>
+                        <div className="font-medium">{user.display_name}</div>
+                        <div className="text-muted-foreground">{user.email}</div>
+                      </TableCell>
+                      <TableCell className="max-sm:hidden">{SHORT_ROLE[user.role] ?? user.role}</TableCell>
+                      <TableCell>
+                        <Mark kind={user.is_active ? "active" : "deactivated"} />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button variant="ghost" size="sm" onClick={() => startEdit(user)}>
+                          Edit
+                        </Button>
+                        {user.is_active ? (
+                          <ConfirmButton
+                            variant="ghost"
+                            title="Deactivate this account?"
+                            description={`${user.email} will no longer be able to sign in.`}
+                            confirm="Deactivate"
+                            destructive
+                            disabled={busy || user.id === auth.user?.id}
+                            onConfirm={() => void toggleActive(user)}
+                          >
+                            Deactivate
+                          </ConfirmButton>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={busy || user.id === auth.user?.id}
+                            onClick={() => void toggleActive(user)}
+                          >
+                            Reactivate
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ))}
+          {usersTotal > users.length && (
+            <p className="mt-4 text-muted-foreground">
+              Showing {users.length} of {usersTotal} accounts. Narrow the search to reach the rest.
+            </p>
+          )}
+
+          <FormSheet
+            open={showNewUser}
+            onOpenChange={(open) => {
+              if (open || busy) return;
+              setShowNewUser(false);
+              clearUserNotices();
+            }}
+            title="New account"
+          >
+            <form className="grid gap-5" onSubmit={(e) => void createUser(e)}>
+              {userNotices}
+              <Field id="new-email" label="Email">
+                <Input
+                  id="new-email"
+                  type="email"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  required
+                />
+              </Field>
+              <Field id="new-name" label="Display name">
+                <Input
+                  id="new-name"
+                  maxLength={100}
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  required
+                />
+              </Field>
+              <Field id="new-role" label="Global role">
+                <Choice id="new-role" value={newRole} onChange={setNewRole} options={ROLE_OPTIONS} />
+              </Field>
+              <Field id="new-password" label="Password" hint="At least 12 characters.">
+                <Input
+                  id="new-password"
+                  type="password"
+                  minLength={12}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  required
+                />
+              </Field>
+              <Button type="submit" size="sm" className="justify-self-start" disabled={busy}>
+                Create account
+              </Button>
+            </form>
+          </FormSheet>
+
+          <FormSheet
+            open={editing !== null}
+            onOpenChange={(open) => {
+              if (open || busy) return;
+              setEditingId(null);
+              clearUserNotices();
+            }}
+            title="Edit account"
+            description={editing?.email}
+          >
+            <form className="grid gap-5" onSubmit={(e) => void saveEdit(e)}>
+              {userNotices}
+              <Field id="edit-name" label="Display name">
+                <Input
+                  id="edit-name"
+                  maxLength={100}
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                />
+              </Field>
+              <Field id="edit-role" label="Global role" hint="You cannot demote your own account.">
+                <Choice id="edit-role" value={editRole} onChange={setEditRole} options={ROLE_OPTIONS} />
+              </Field>
+              <Field
                 id="edit-password"
-                type="password"
-                minLength={12}
-                value={editPassword}
-                onChange={(e) => setEditPassword(e.target.value)}
-              />
-            </div>
+                label="New password"
+                hint="Optional, at least 12 characters. Setting one signs the account out everywhere."
+              >
+                <Input
+                  id="edit-password"
+                  type="password"
+                  minLength={12}
+                  value={editPassword}
+                  onChange={(e) => setEditPassword(e.target.value)}
+                />
+              </Field>
+              <Button type="submit" size="sm" className="justify-self-start" disabled={busy}>
+                Save account
+              </Button>
+            </form>
+          </FormSheet>
+        </TabsContent>
+
+        <TabsContent value="labs">
+          {!labSheetOpen && labNotices}
+          <div className="mb-5 flex justify-end">
+            <Button
+              size="sm"
+              onClick={() => {
+                clearLabNotices();
+                setShowNewLab(true);
+              }}
+            >
+              New lab
+            </Button>
           </div>
-          <p className="muted">
-            Setting a password signs that account out everywhere. You cannot
-            deactivate or demote your own account.
-          </p>
-          <div className="row-actions">
-            <button type="submit" className="primary" disabled={busy}>
-              Save account
-            </button>
-            <button type="button" className="ghost" onClick={() => setEditingId(null)}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
 
-      <h2>Computer Labs ({labs.length})</h2>
-      <form className="filters" onSubmit={(e) => void createLab(e)}>
-        <div className="field">
-          <label htmlFor="lab-name">Lab name</label>
-          <input
-            id="lab-name"
-            type="text"
-            maxLength={100}
-            value={labName}
-            onChange={(e) => setLabName(e.target.value)}
-            required
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="lab-location">Location (optional)</label>
-          <input
-            id="lab-location"
-            type="text"
-            maxLength={200}
-            value={labLocation}
-            onChange={(e) => setLabLocation(e.target.value)}
-          />
-        </div>
-        <button type="submit" className="primary" disabled={busy}>
-          Create lab
-        </button>
-      </form>
-
-      {labError !== "" && (
-        <div className="box" role="alert">
-          <p>{labError}</p>
-        </div>
-      )}
-      {labMessage !== "" && (
-        <div className="box" role="status">
-          <p>{labMessage}</p>
-        </div>
-      )}
-
-      <div className="table-wrap">
-        <table className="grid">
-          <thead>
-            <tr>
-              <th scope="col">Lab</th>
-              <th scope="col">Location</th>
-              <th scope="col">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {labs.map((lab) => (
-              <tr key={lab.id} className={lab.id === selectedLabId ? "spine-info" : "spine-ok"}>
-                <td>{lab.name}</td>
-                <td>{lab.location ?? "—"}</td>
-                <td>
-                  <button
-                    type="button"
-                    className="ghost"
-                    aria-pressed={lab.id === selectedLabId}
-                    onClick={() => setSelectedLabId(lab.id)}
-                  >
-                    {lab.id === selectedLabId ? "Managing" : "Manage members"}
-                  </button>
-                </td>
-              </tr>
+          {initialLoad ??
+            (labs.length === 0 ? (
+              <Empty title="No labs yet.">Create one to register computers in it.</Empty>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">Lab</TableHead>
+                    <TableHead scope="col">Location</TableHead>
+                    <TableHead scope="col">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {labs.map((lab) => (
+                    <TableRow key={lab.id}>
+                      <TableCell className="font-medium">{lab.name}</TableCell>
+                      <TableCell className="text-muted-foreground">{lab.location ?? "—"}</TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Manage ${lab.name}`}
+                          onClick={() => manageLab(lab.id)}
+                        >
+                          Manage
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             ))}
-            {labs.length === 0 && (
-              <tr>
-                <td colSpan={3}>No labs yet. Create one to register devices in it.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
 
-      {selectedLab !== null && (
-        <div className="panel">
-          <h2 className="mt0">{selectedLab.name} — members</h2>
-          <form className="filters" onSubmit={(e) => void saveLab(e)}>
-            <div className="field">
-              <label htmlFor="lab-rename">Name</label>
-              <input
-                id="lab-rename"
-                type="text"
-                maxLength={100}
-                value={renameValue}
-                onChange={(e) => setRenameValue(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="lab-relocate">Location (blank clears)</label>
-              <input
-                id="lab-relocate"
-                type="text"
-                maxLength={200}
-                value={locationValue}
-                onChange={(e) => setLocationValue(e.target.value)}
-              />
-            </div>
-            <button type="submit" className="ghost" disabled={busy}>
-              Save lab
-            </button>
-          </form>
-
-          <div className="table-wrap">
-            <table className="grid">
-              <thead>
-                <tr>
-                  <th scope="col">Member</th>
-                  <th scope="col">Email</th>
-                  <th scope="col">Lab role</th>
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {members.map((member) => (
-                  <tr key={member.user_id} className="spine-neutral">
-                    <td>{member.display_name}</td>
-                    <td>{member.email}</td>
-                    <td>{ROLE_LABEL[member.role] ?? member.role}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="ghost"
-                        disabled={busy}
-                        onClick={() => void removeMember(member.user_id)}
-                      >
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {members.length === 0 && (
-                  <tr>
-                    <td colSpan={4}>No members. Global admins can still manage this lab.</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <form className="filters" onSubmit={(e) => void addMember(e)}>
-            <div className="field">
-              <label htmlFor="member-user">Add or update member</label>
-              <select
-                id="member-user"
-                value={memberUserId}
-                onChange={(e) => setMemberUserId(e.target.value)}
-                required
-              >
-                <option value="">Choose an account…</option>
-                {users.map((user) => (
-                  <option key={user.id} value={user.id}>
-                    {user.display_name} ({user.email})
-                    {user.is_active ? "" : " — deactivated"}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="member-role">Lab role</label>
-              <select
-                id="member-role"
-                value={memberRole}
-                onChange={(e) => setMemberRole(e.target.value)}
-              >
-                {ROLES.map((role) => (
-                  <option key={role} value={role}>
-                    {ROLE_LABEL[role]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button type="submit" className="primary" disabled={busy || memberUserId === ""}>
-              Save member
-            </button>
-          </form>
-        </div>
-      )}
-
-      <h2>Activity History ({auditTotal})</h2>
-      {auditError !== "" && (
-        <div className="box" role="alert">
-          <p>{auditError}</p>
-        </div>
-      )}
-      <div className="filters">
-        <div className="field">
-          <label htmlFor="audit-action">Filter by activity</label>
-          <select
-            id="audit-action"
-            value={auditAction}
-            onChange={(e) => {
-              setAuditAction(e.target.value);
-              setAuditPage(1);
+          <FormSheet
+            open={showNewLab}
+            onOpenChange={(open) => {
+              if (open || busy) return;
+              setShowNewLab(false);
+              clearLabNotices();
             }}
+            title="New lab"
           >
-            {AUDIT_ACTIONS.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-      <div className="table-wrap">
-        <table className="grid">
-          <thead>
-            <tr>
-              <th scope="col">When</th>
-              <th scope="col">Actor</th>
-              <th scope="col">Action</th>
-              <th scope="col">Entity</th>
-              <th scope="col">Metadata</th>
-            </tr>
-          </thead>
-          <tbody>
-            {auditRows.map((row) => (
-              <tr key={row.id} className="spine-neutral">
-                <td className="num">{formatTime(row.created_at)}</td>
-                <td>{row.actor_email ?? "system"}</td>
-                <td className="mono">{row.action}</td>
-                <td className="mono">
-                  {row.entity_type}
-                  {row.entity_id ? ` ${row.entity_id.slice(0, 8)}…` : ""}
-                </td>
-                <td className="mono">{row.metadata ? JSON.stringify(row.metadata) : "—"}</td>
-              </tr>
-            ))}
-            {auditRows.length === 0 && (
-              <tr>
-                <td colSpan={5}>No audit rows match.</td>
-              </tr>
+            <form className="grid gap-5" onSubmit={(e) => void createLab(e)}>
+              {labNotices}
+              <Field id="lab-name" label="Lab name">
+                <Input
+                  id="lab-name"
+                  maxLength={100}
+                  value={labName}
+                  onChange={(e) => setLabName(e.target.value)}
+                  required
+                />
+              </Field>
+              <Field id="lab-location" label="Location" hint="Optional.">
+                <Input
+                  id="lab-location"
+                  maxLength={200}
+                  value={labLocation}
+                  onChange={(e) => setLabLocation(e.target.value)}
+                />
+              </Field>
+              <Button type="submit" size="sm" className="justify-self-start" disabled={busy}>
+                Create lab
+              </Button>
+            </form>
+          </FormSheet>
+
+          <FormSheet
+            open={selectedLab !== null}
+            onOpenChange={(open) => {
+              if (open || busy) return;
+              setSelectedLabId("");
+              clearLabNotices();
+            }}
+            title={selectedLab?.name ?? "Lab"}
+          >
+            {labNotices}
+            <form className="grid gap-5" onSubmit={(e) => void saveLab(e)}>
+              <Field id="lab-rename" label="Name">
+                <Input
+                  id="lab-rename"
+                  maxLength={100}
+                  value={renameValue}
+                  onChange={(e) => setRenameValue(e.target.value)}
+                />
+              </Field>
+              <Field id="lab-relocate" label="Location" hint="Leave blank to clear it.">
+                <Input
+                  id="lab-relocate"
+                  maxLength={200}
+                  value={locationValue}
+                  onChange={(e) => setLocationValue(e.target.value)}
+                />
+              </Field>
+              <Button type="submit" variant="secondary" size="sm" className="justify-self-start" disabled={busy}>
+                Save lab
+              </Button>
+            </form>
+
+            <h2 className="mt-8 mb-3">Members</h2>
+            {members.length === 0 ? (
+              <p className="text-muted-foreground">No members. Global admins can still manage this lab.</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">Member</TableHead>
+                    <TableHead scope="col">Lab role</TableHead>
+                    <TableHead scope="col">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {members.map((member) => (
+                    <TableRow key={member.user_id}>
+                      <TableCell className="whitespace-normal break-all">
+                        <div className="font-medium">{member.display_name}</div>
+                        <div className="text-muted-foreground">{member.email}</div>
+                      </TableCell>
+                      <TableCell>{SHORT_ROLE[member.role] ?? member.role}</TableCell>
+                      <TableCell className="text-right">
+                        <ConfirmButton
+                          variant="ghost"
+                          title="Remove this member from the lab?"
+                          description={member.email}
+                          confirm="Remove"
+                          destructive
+                          disabled={busy}
+                          onConfirm={() => void removeMember(member.user_id)}
+                        >
+                          Remove
+                        </ConfirmButton>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             )}
-          </tbody>
-        </table>
-      </div>
-      <div className="pager">
-        <button
-          type="button"
-          className="ghost"
-          disabled={auditPage <= 1}
-          onClick={() => setAuditPage((page) => Math.max(1, page - 1))}
-        >
-          Previous
-        </button>
-        <span>
-          Page {auditPage} of {Math.max(1, Math.ceil(auditTotal / AUDIT_PAGE_SIZE))} ·{" "}
-          {auditTotal} rows
-        </span>
-        <button
-          type="button"
-          className="ghost"
-          disabled={auditPage * AUDIT_PAGE_SIZE >= auditTotal}
-          onClick={() => setAuditPage((page) => page + 1)}
-        >
-          Next
-        </button>
-      </div>
+
+            <form className="mt-8 grid gap-5" onSubmit={(e) => void addMember(e)}>
+              <Field id="member-user" label="Add or update member">
+                <Choice
+                  id="member-user"
+                  value={memberUserId}
+                  onChange={setMemberUserId}
+                  placeholder="Choose an account"
+                  options={users.map(
+                    (user) =>
+                      [
+                        user.id,
+                        `${user.display_name} (${user.email})${user.is_active ? "" : ", deactivated"}`,
+                      ] as const
+                  )}
+                />
+              </Field>
+              <Field id="member-role" label="Lab role">
+                <Choice id="member-role" value={memberRole} onChange={setMemberRole} options={ROLE_OPTIONS} />
+              </Field>
+              <Button type="submit" size="sm" className="justify-self-start" disabled={busy || memberUserId === ""}>
+                Save member
+              </Button>
+            </form>
+          </FormSheet>
+        </TabsContent>
+
+        <TabsContent value="activity">
+          <div className="mb-5 flex flex-wrap gap-2">
+            <Choice
+              id="audit-action"
+              label="Filter by activity"
+              filter
+              value={auditAction}
+              onChange={(value) => {
+                setAuditAction(value);
+                setAuditPage(1);
+              }}
+              options={AUDIT_OPTIONS}
+            />
+          </div>
+          {auditError !== "" ? (
+            <LoadError
+              what="activity"
+              message={auditError}
+              onRetry={() => {
+                setAuditError("");
+                setAuditReloadKey((key) => key + 1);
+              }}
+            />
+          ) : !auditLoaded ? (
+            <RowsSkeleton />
+          ) : (
+            <>
+              {auditRows.length === 0 ? (
+                <Empty title="No activity matches." />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col">When</TableHead>
+                      <TableHead scope="col" className="max-sm:hidden">Who</TableHead>
+                      <TableHead scope="col">What</TableHead>
+                      <TableHead scope="col" className="max-sm:hidden">Details</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {auditRows.map((row) => {
+                      const details = [
+                        row.entity_type,
+                        row.entity_id ? `${row.entity_id.slice(0, 8)}…` : "",
+                        row.metadata ? JSON.stringify(row.metadata) : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ");
+                      return (
+                        <TableRow key={row.id}>
+                          <TableCell>{formatTime(row.created_at)}</TableCell>
+                          <TableCell className="max-sm:hidden">{row.actor_email ?? "system"}</TableCell>
+                          <TableCell>{AUDIT_LABEL[row.action] ?? row.action}</TableCell>
+                          <TableCell
+                            className="max-w-72 truncate font-mono text-[13px] text-muted-foreground max-sm:hidden"
+                            title={details}
+                          >
+                            {details}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              )}
+              {auditTotal > 0 && (
+                <Pager
+                  page={auditPage}
+                  pageSize={AUDIT_PAGE_SIZE}
+                  total={auditTotal}
+                  noun="event"
+                  onPage={setAuditPage}
+                />
+              )}
+            </>
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

@@ -3,17 +3,34 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { useRequireAuth } from "../../../components/TopBar";
+import {
+  AuthPending,
+  Choice,
+  Empty,
+  Field,
+  LoadError,
+  Mark,
+  Notice,
+  PageHeader,
+  RowsSkeleton,
+  byLabel,
+  byName,
+} from "../../../components/Kit";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   ApiError,
-  SEVERITIES,
   api,
   type AlertOut,
+  type AlertRuleOut,
   type DeviceOut,
   type LabOut,
   formatTime,
 } from "../../../lib/api";
-import { SEVERITY_LABEL, STATE_LABEL, canMutate, shortId } from "../../../lib/lifecycle";
+import { useRequireAuth } from "../../../lib/auth";
+import { SEVERITY_LABEL, canMutate, formatReading, shortId } from "../../../lib/lifecycle";
 
 export default function NewIncidentPage() {
   const auth = useRequireAuth();
@@ -23,7 +40,8 @@ export default function NewIncidentPage() {
   const [labId, setLabId] = useState("");
   const [alerts, setAlerts] = useState<AlertOut[]>([]);
   const [devices, setDevices] = useState<DeviceOut[]>([]);
-  const [ruleNames, setRuleNames] = useState<Map<string, string>>(new Map());
+  const [rules, setRules] = useState<Map<string, AlertRuleOut>>(new Map());
+  const [retry, setRetry] = useState(0);
   const [alertsState, setAlertsState] = useState<"idle" | "loading" | "error">("idle");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [title, setTitle] = useState("");
@@ -64,7 +82,7 @@ export default function NewIncidentPage() {
         if (controller.signal.aborted) return;
         setAlerts(page.items);
         setDevices(devicesPage.items);
-        setRuleNames(new Map(rulesPage.items.map((r) => [r.id, r.name])));
+        setRules(new Map(rulesPage.items.map((r) => [r.id, r])));
         setSelected(new Set());
         setAlertsState("idle");
       })
@@ -74,21 +92,12 @@ export default function NewIncidentPage() {
         setAlertsState("error");
       });
     return () => controller.abort();
-  }, [auth.state, labId]);
+  }, [auth.state, labId, retry]);
 
   const deviceNames = useMemo(
     () => new Map(devices.map((d) => [d.id, d.hostname])),
     [devices]
   );
-
-  function alertLabel(a: AlertOut): string {
-    const rule = ruleNames.get(a.rule_id) ?? shortId(a.rule_id);
-    const host = deviceNames.get(a.device_id) ?? shortId(a.device_id);
-    const stateLabel = STATE_LABEL[a.state] ?? a.state;
-    const sevLabel = SEVERITY_LABEL[a.severity] ?? a.severity;
-    const value = a.triggered_value === null ? "no value" : a.triggered_value;
-    return `${rule} · ${host} · ${stateLabel} · ${sevLabel} · ${value} · ${formatTime(a.opened_at)}`;
-  }
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -139,137 +148,103 @@ export default function NewIncidentPage() {
     }
   }
 
-  if (auth.state === "loading") return <p>Checking sign-in…</p>;
-  if (auth.state === "denied") return <p>Redirecting to login…</p>;
-  if (auth.state === "error")
-    return (
-      <div className="box" role="alert">
-        <p>Could not verify sign-in.</p>
-        <p className="muted">{auth.message}</p>
-      </div>
-    );
+  if (auth.state !== "ok") return <AuthPending auth={auth} />;
+
+  const back = (
+    <Link href="/incidents" className="link">
+      Incidents
+    </Link>
+  );
 
   if (!canMutate(auth.user))
-    return (
-      <div className="panel">
-        <p>Viewers cannot create incidents.</p>
-        <p className="muted">
-          <Link href="/incidents">Back to incidents</Link>
-        </p>
-      </div>
-    );
+    return <Empty title="Viewers cannot create incidents">Go back to {back}.</Empty>;
 
   return (
-    <div className="fade-in">
-      <p className="crumb">
-        <Link href="/incidents">Incidents</Link> / New
-      </p>
-      <h1>New incident</h1>
-      <p className="page-sub">
-        Choose the lab, name the problem and tick the alerts that belong to it.
-      </p>
+    <>
+      <PageHeader back={back} title="New incident" sub="Name the problem and tick the alerts that belong to it." />
 
-      <form className="form-stack" onSubmit={(e) => void submit(e)}>
-        {formError !== "" && (
-          <div className="box" role="alert">
-            <p>{formError}</p>
-          </div>
-        )}
-        {submitError !== "" && (
-          <div className="box" role="alert">
-            <p>Could not create incident.</p>
-            <p className="muted">{submitError}</p>
-          </div>
-        )}
-
-        <div className="field">
-          <span>
-            <label htmlFor="lab">Lab</label>
-          </span>
-          <select id="lab" value={labId} onChange={(e) => setLabId(e.target.value)}>
-            <option value="">Choose a lab…</option>
-            {labs.map((lab) => (
-              <option key={lab.id} value={lab.id}>
-                {lab.name}
-              </option>
-            ))}
-          </select>
+      <form
+        className="grid gap-x-16 gap-y-8 xl:grid-cols-[420px_minmax(0,1fr)]"
+        onSubmit={(e) => void submit(e)}
+      >
+        <div className="grid content-start gap-5">
+          {formError !== "" && <Notice tone="bad">{formError}</Notice>}
+          {submitError !== "" && (
+            <Notice tone="bad" title="Could not create the incident.">
+              {submitError}
+            </Notice>
+          )}
+          <Field id="lab" label="Lab">
+            <Choice id="lab" value={labId} onChange={setLabId} placeholder="Choose a lab" options={byName(labs)} />
+          </Field>
+          <Field id="title" label="Title">
+            <Input id="title" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+          <Field id="description" label="Description (optional)">
+            <Textarea
+              id="description"
+              maxLength={2000}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </Field>
+          <Field id="severity" label="Severity">
+            <Choice id="severity" value={severity} onChange={setSeverity} options={byLabel(SEVERITY_LABEL)} />
+          </Field>
         </div>
 
-        <div className="field">
-          <span>
-            <label htmlFor="title">Title</label>
-          </span>
-          <input
-            id="title"
-            type="text"
-            maxLength={200}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </div>
-
-        <div className="field">
-          <span>
-            <label htmlFor="description">Description (optional)</label>
-          </span>
-          <textarea
-            id="description"
-            rows={3}
-            maxLength={2000}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </div>
-
-        <div className="field">
-          <span>
-            <label htmlFor="severity">Severity</label>
-          </span>
-          <select id="severity" value={severity} onChange={(e) => setSeverity(e.target.value)}>
-            {SEVERITIES.map((s) => (
-              <option key={s} value={s}>
-                {SEVERITY_LABEL[s]}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <fieldset>
-          <legend>Alerts ({selected.size} selected)</legend>
-          {labId === "" && <p className="muted">Choose a lab to list its alerts.</p>}
-          {labId !== "" && alertsState === "loading" && <p>Loading alerts…</p>}
+        <fieldset className="min-w-0">
+          <legend className="mb-3 text-[18px] font-semibold tracking-[-0.02em]">
+            Alerts <span className="font-normal text-muted-foreground">{selected.size} selected</span>
+          </legend>
+          {labId === "" && <Empty title="Choose a lab first">Its alerts are listed here.</Empty>}
+          {labId !== "" && alertsState === "loading" && <RowsSkeleton rows={4} />}
           {labId !== "" && alertsState === "error" && (
-            <p className="muted">Could not load alerts for this lab.</p>
+            <LoadError what="alerts for this lab" message="" onRetry={() => setRetry((n) => n + 1)} />
           )}
           {labId !== "" && alertsState === "idle" && alerts.length === 0 && (
-            <p className="muted">
-              No ungrouped alerts in this lab right now. Alerts appear here automatically when a
-              computer crosses a rule limit (<Link href="/alerts">view all alerts</Link>).
-            </p>
+            <Empty title="No free alerts in this lab">
+              Alerts already in an incident are{" "}
+              <Link href="/alerts" className="link">
+                on the Alerts page
+              </Link>
+              .
+            </Empty>
           )}
-          {alertsState === "idle" &&
-            alerts.map((a) => (
-              <label className="check-row" key={a.id}>
-                <input
-                  type="checkbox"
-                  checked={selected.has(a.id)}
-                  onChange={() => toggle(a.id)}
-                />
-                <span>{alertLabel(a)}</span>
-              </label>
-            ))}
+          {alertsState === "idle" && alerts.length > 0 && (
+            <div className="-mx-3 grid gap-1">
+              {alerts.map((a) => {
+                const rule = rules.get(a.rule_id);
+                return (
+                  <label
+                    key={a.id}
+                    className="check-row flex cursor-pointer items-center gap-4 rounded-xl px-3 py-3 transition-colors hover:bg-secondary has-data-[state=checked]:bg-secondary"
+                  >
+                    <Checkbox checked={selected.has(a.id)} onCheckedChange={() => toggle(a.id)} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">{rule?.name ?? shortId(a.rule_id)}</span>
+                      <span className="block text-muted-foreground">
+                        {deviceNames.get(a.device_id) ?? shortId(a.device_id)}, read{" "}
+                        {formatReading(a.triggered_value, rule?.metric)}, {formatTime(a.opened_at)}
+                      </span>
+                    </span>
+                    <Mark kind={a.state} className="max-sm:hidden" />
+                  </label>
+                );
+              })}
+            </div>
+          )}
         </fieldset>
 
-        <div className="row-actions" style={{ marginTop: "20px" }}>
-          <button type="submit" className="primary" disabled={submitting}>
-            {submitting ? "Creating incident…" : "Create incident"}
-          </button>
-          <Link href="/incidents" className="ghost">
-            Cancel
-          </Link>
+        <div className="flex gap-2 xl:col-span-2">
+          <Button type="submit" size="sm" disabled={submitting}>
+            {submitting ? "Creating…" : "Create incident"}
+          </Button>
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/incidents">Cancel</Link>
+          </Button>
         </div>
       </form>
-    </div>
+    </>
   );
 }

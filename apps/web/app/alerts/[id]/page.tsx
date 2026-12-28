@@ -3,22 +3,28 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRequireAuth } from "../../../components/TopBar";
-import { SkeletonDetail, SkeletonText } from "../../../components/Skeletons";
 import {
-  ApiError, api, type AlertOut, type AlertRuleOut, type DeviceOut,
+  AuthPending,
+  ConfirmButton,
+  Empty,
+  Facts,
+  LoadError,
+  Mark,
+  Notice,
+  PageHeader,
+  RowsSkeleton,
+} from "../../../components/Kit";
+import { Button } from "@/components/ui/button";
+import {
+  ApiError,
+  api,
+  type AlertOut,
+  type AlertRuleOut,
+  type DeviceOut,
   formatTime,
 } from "../../../lib/api";
-import {
-  SEVERITY_LABEL,
-  STATE_LABEL,
-  canMutate,
-  formatReading,
-  conflictMessage,
-  severityBadge,
-  shortId,
-  stateBadge,
-} from "../../../lib/lifecycle";
+import { useRequireAuth } from "../../../lib/auth";
+import { canMutate, conflictMessage, formatReading, shortId } from "../../../lib/lifecycle";
 
 type LoadState =
   | { kind: "loading" }
@@ -88,7 +94,6 @@ export default function AlertDetailPage() {
 
   async function mutate(kind: "acknowledge" | "resolve") {
     if (acting) return;
-    if (kind === "resolve" && !window.confirm("Mark this alert as fixed? You cannot reopen it.")) return;
     setActing(true);
     setActionMessage("");
     try {
@@ -110,118 +115,101 @@ export default function AlertDetailPage() {
     }
   }
 
-  if (auth.state === "loading") return <p>Checking sign-in…</p>;
-  if (auth.state === "denied") return <p>Redirecting to login…</p>;
-  if (auth.state === "error")
-    return (
-      <div className="box" role="alert">
-        <p>Could not verify sign-in.</p>
-        <p className="muted">{auth.message}</p>
-      </div>
-    );
+  if (auth.state !== "ok") return <AuthPending auth={auth} />;
 
-  if (state.kind === "loading" || (state.kind === "ok" && alert === null)) {
-    return (
-      <div className="fade-in">
-        <p className="crumb">
-          <Link href="/alerts">Alerts</Link> / <SkeletonText width="100px" />
-        </p>
-        <SkeletonText width="220px" height="28px" className="mb" />
-        <SkeletonDetail />
-      </div>
-    );
-  }
+  const back = (
+    <Link href="/alerts" className="link">
+      Alerts
+    </Link>
+  );
+
   if (state.kind === "not-found")
     return (
-      <div className="panel">
-        <p>Alert not found.</p>
-        <p className="muted">
-          It may not exist, or your account may not see its lab.{" "}
-          <Link href="/alerts">Back to alerts</Link>
-        </p>
-      </div>
+      <Empty title="Alert not found">
+        It may not exist, or your account may not see its lab. Go back to {back}.
+      </Empty>
     );
-  if (state.kind === "error" || alert === null)
-    return (
-      <div className="box" role="alert">
-        <p>Could not load alert.</p>
-        <p className="muted">{state.kind === "error" ? state.message : ""}</p>
-        <button type="button" className="ghost" onClick={refresh}>
-          Retry
-        </button>
-      </div>
-    );
+  if (state.kind === "error") return <LoadError what="this alert" message={state.message} onRetry={refresh} />;
+  if (alert === null) return <RowsSkeleton />;
 
-  const mayMutate = canMutate(auth.user);
-  const canAck = alert.state === "open";
   const canResolve = alert.state === "open" || alert.state === "acknowledged";
 
   return (
-    <div className="fade-in">
-      <p className="crumb">
-        <Link href="/alerts">Alerts</Link> / {shortId(alert.id)}
-      </p>
-      <h1>
-        {rule?.name ?? "Alert"} on {device?.hostname ?? shortId(alert.device_id)}
-      </h1>
-      <p>
-        <span className={stateBadge(alert.state)}>{STATE_LABEL[alert.state] ?? alert.state}</span>{" "}
-        <span className={severityBadge(alert.severity)}>
-          {SEVERITY_LABEL[alert.severity] ?? alert.severity}
-        </span>
-      </p>
-      <p className="page-sub">
-        {alert.triggered_value !== null && `Read ${formatReading(alert.triggered_value, rule?.metric)}. `}
-        The limit is {formatReading(alert.threshold, rule?.metric)}.
-      </p>
+    <>
+      <PageHeader
+        back={back}
+        title={`${rule?.name ?? "Alert"} on ${device?.hostname ?? shortId(alert.device_id)}`}
+        sub={
+          <span className="flex flex-wrap gap-x-5 gap-y-1 text-foreground">
+            <Mark kind={alert.state} />
+            <Mark kind={alert.severity} />
+          </span>
+        }
+      >
+        {canMutate(auth.user) && alert.state === "open" && (
+          <Button type="button" size="sm" disabled={acting} onClick={() => void mutate("acknowledge")}>
+            Acknowledge
+          </Button>
+        )}
+        {canMutate(auth.user) && canResolve && (
+          <ConfirmButton
+            title="Mark this alert as fixed?"
+            description="You cannot reopen it. A new alert opens if the limit is crossed again."
+            confirm="Mark as fixed"
+            disabled={acting}
+            onConfirm={() => void mutate("resolve")}
+          >
+            Mark as fixed
+          </ConfirmButton>
+        )}
+      </PageHeader>
 
-      {actionMessage !== "" && (
-        <div className="box" role="status">
-          <p>{actionMessage}</p>
+      {actionMessage !== "" && <Notice>{actionMessage}</Notice>}
+
+      <div className="mb-10 flex flex-wrap items-end gap-x-14 gap-y-6 rounded-2xl bg-secondary px-6 py-7 sm:px-8">
+        <div>
+          <p className="text-muted-foreground">Reading</p>
+          <p className="text-[44px] leading-none font-semibold tracking-[-0.035em] tabular-nums">
+            {formatReading(alert.triggered_value, rule?.metric)}
+          </p>
         </div>
-      )}
-
-      {mayMutate && (canAck || canResolve) && (
-        <div className="row-actions">
-          {canAck && (
-            <button type="button" className="primary" disabled={acting} onClick={() => void mutate("acknowledge")}>
-              {acting ? "Saving…" : "Acknowledge"}
-            </button>
-          )}
-          {canResolve && (
-            <button type="button" className="ghost" disabled={acting} onClick={() => void mutate("resolve")}>
-              {acting ? "Saving…" : "Mark as fixed"}
-            </button>
-          )}
+        <div>
+          <p className="text-muted-foreground">Limit</p>
+          <p className="text-[28px] leading-tight tracking-[-0.03em] text-muted-foreground tabular-nums">
+            {formatReading(alert.threshold, rule?.metric)}
+          </p>
         </div>
-      )}
+      </div>
 
-      <dl className="detail-list">
-        <dt>Rule</dt>
-        <dd>
-          {rule
-            ? `${rule.name}: over ${formatReading(rule.threshold, rule.metric)} for ${rule.consecutive_samples} check${rule.consecutive_samples === 1 ? "" : "s in a row"}`
-            : shortId(alert.rule_id)}
-        </dd>
-        <dt>Computer</dt>
-        <dd>
-          <Link href={`/devices/${alert.device_id}`}>{device?.hostname ?? "Open computer"}</Link>
-        </dd>
-        <dt>Opened</dt>
-        <dd>{formatTime(alert.opened_at)}</dd>
-        <dt>Acknowledged</dt>
-        <dd>
-          {alert.acknowledged_at === null
-            ? "—"
-            : `${formatTime(alert.acknowledged_at)} by ${shortId(alert.acknowledged_by)}`}
-        </dd>
-        <dt>Resolved</dt>
-        <dd>
-          {alert.resolved_at === null
-            ? "—"
-            : `${formatTime(alert.resolved_at)}${alert.resolved_by === null ? " (automatic recovery)" : ` by ${shortId(alert.resolved_by)}`}`}
-        </dd>
-      </dl>
-    </div>
+      <Facts
+        items={[
+          [
+            "Computer",
+            <Link key="pc" href={`/devices/${alert.device_id}`} className="link">
+              {device?.hostname ?? "Open computer"}
+            </Link>,
+          ],
+          [
+            "Rule",
+            rule
+              ? `${rule.name}: over ${formatReading(rule.threshold, rule.metric)} for ${rule.consecutive_samples} check${rule.consecutive_samples === 1 ? "" : "s in a row"}`
+              : shortId(alert.rule_id),
+          ],
+          ["Opened", formatTime(alert.opened_at)],
+          [
+            "Acknowledged",
+            alert.acknowledged_at === null
+              ? "Not yet"
+              : `${formatTime(alert.acknowledged_at)} by ${shortId(alert.acknowledged_by)}`,
+          ],
+          [
+            "Resolved",
+            alert.resolved_at === null
+              ? "Not yet"
+              : `${formatTime(alert.resolved_at)}${alert.resolved_by === null ? " (automatic recovery)" : ` by ${shortId(alert.resolved_by)}`}`,
+          ],
+        ]}
+      />
+    </>
   );
 }

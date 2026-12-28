@@ -1,0 +1,169 @@
+/* Sign-in page: the form on one side, the lab after hours on the other. */
+
+.si {
+  display: grid;
+  min-height: 100svh;
+  background: var(--paper);
+}
+
+.si-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  min-width: 0;
+  padding: 16px 20px 24px;
+}
+
+.si-form {
+  display: grid;
+  gap: 20px;
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+}
+
+.si-form h1 {
+  font-size: clamp(34px, 3.4vw, 46px);
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+}
+
+.si-lab {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  order: -1;
+  background: var(--paper);
+  color: var(--ink-soft);
+}
+
+.si-lab > p {
+  display: none;
+}
+
+.si-row {
+  display: flex;
+  justify-content: center;
+  gap: 5%;
+  padding: 0 4%;
+  border-bottom: 12px solid var(--oak);
+  box-shadow: 0 3px 0 var(--oak-edge);
+}
+
+.si-row > div {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A PC that is off. Its bars wait at the left edge. */
+.si-lab .screen {
+  border-color: #3a3a40;
+  background: #131315;
+  color: var(--ok);
+  transition:
+    background-color 400ms ease calc(var(--seat) * 90ms),
+    border-color 400ms ease calc(var(--seat) * 90ms);
+}
+
+.si-lab .screen i {
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition:
+    opacity 200ms ease calc(var(--seat) * 90ms),
+    transform 700ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--seat) * 90ms + 120ms);
+}
+
+.si-row[data-on] .screen {
+  border-color: #6a6a72;
+  background: #123320;
+}
+
+.si-row[data-on] .screen i {
+  opacity: 1;
+  transform: none;
+}
+
+/* Phones: one row of desks above the form. */
+@media (max-width: 899px) {
+  .si {
+    grid-template-rows: auto 1fr;
+  }
+
+  .si-lab {
+    padding-top: 24px;
+  }
+
+  .si-row:not(:first-child) {
+    display: none;
+  }
+}
+
+@media (min-width: 900px) {
+  .si {
+    grid-template-columns: minmax(420px, 5fr) minmax(0, 7fr);
+  }
+
+  .si-side {
+    padding: 28px clamp(32px, 4vw, 64px) 32px;
+  }
+
+  .si-lab {
+    order: 0;
+    margin: 12px 12px 12px 0;
+    border: 1px solid var(--hairline);
+    border-radius: 28px;
+  }
+
+  .si-lab > p {
+    display: block;
+    max-width: 22ch;
+    padding: clamp(28px, 3.4vw, 56px);
+    color: var(--ink);
+    font-size: clamp(22px, 2.1vw, 32px);
+    font-weight: 600;
+    line-height: 1.16;
+    letter-spacing: -0.03em;
+  }
+
+  /* Rows come closer, get bigger. */
+  .si-rows {
+    display: grid;
+    gap: clamp(20px, 4svh, 44px);
+    padding-bottom: clamp(28px, 6svh, 72px);
+  }
+
+  .si-row {
+    gap: 4.5%;
+    padding: 0 9%;
+    border-bottom-width: 14px;
+  }
+
+  .si-row:nth-child(2) {
+    padding: 0 4%;
+    border-bottom-width: 18px;
+  }
+
+  .si-row:nth-child(3) {
+    gap: 3.5%;
+    padding: 0 2.5%;
+    border-bottom-width: 24px;
+  }
+
+  .si-row:nth-child(3) .screen {
+    aspect-ratio: 16 / 9;
+  }
+
+  .si-lab .screen i {
+    height: clamp(4px, 0.45vw, 8px);
+    border-radius: 4px;
+  }
+}
+
+@media (min-width: 900px) and (max-height: 760px) {
+  .si-row:first-child {
+    display: none;
+  }
+}

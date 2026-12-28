@@ -2,13 +2,33 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRequireAuth } from "../../components/TopBar";
-import SummaryStrip, { stateItems } from "../../components/SummaryStrip";
-import { SkeletonCards, SkeletonTable } from "../../components/Skeletons";
+import {
+  AuthPending,
+  Choice,
+  CountTabs,
+  Empty,
+  LoadError,
+  Mark,
+  Notice,
+  PageHeader,
+  Pager,
+  RowsSkeleton,
+  byHost,
+  byLabel,
+  byName,
+} from "../../components/Kit";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   ALERT_STATES,
   ApiError,
-  SEVERITIES,
   api,
   type AlertOut,
   type AlertRuleOut,
@@ -16,16 +36,8 @@ import {
   type LabOut,
   formatTime,
 } from "../../lib/api";
-import {
-  SEVERITY_LABEL,
-  STATE_LABEL,
-  canMutate,
-  formatReading,
-  rowSpine,
-  severityBadge,
-  shortId,
-  stateBadge,
-} from "../../lib/lifecycle";
+import { useRequireAuth } from "../../lib/auth";
+import { SEVERITY_LABEL, canMutate, formatReading, shortId } from "../../lib/lifecycle";
 
 const TABLE_PAGE_SIZE = 25;
 const NAME_PAGE_SIZE = 100;
@@ -140,17 +152,8 @@ export default function AlertsPage() {
     return (id: string) => map.get(id) ?? shortId(id);
   }, [devices]);
 
-  if (auth.state === "loading") return <p>Checking sign-in…</p>;
-  if (auth.state === "denied") return <p>Redirecting to login…</p>;
-  if (auth.state === "error")
-    return (
-      <div className="box" role="alert">
-        <p>Could not verify sign-in.</p>
-        <p className="muted">{auth.message}</p>
-      </div>
-    );
+  if (auth.state !== "ok") return <AuthPending auth={auth} />;
 
-  const totalPages = Math.max(1, Math.ceil(total / TABLE_PAGE_SIZE));
   const filtered = labId !== "" || deviceId !== "" || ruleId !== "" || stateFilter !== "" || severityFilter !== "";
   const canSweep = canMutate(auth.user) && (labId !== "" || auth.user?.role === "admin");
 
@@ -172,236 +175,135 @@ export default function AlertsPage() {
   }
 
   return (
-    <div className="fade-in">
-      <div className="page-head">
-        <div>
-          <h1>Alerts</h1>
-          <p className="page-sub">
-            LabGuard opens an alert when a computer crosses a limit, and clears it when the computer
-            recovers. Offline computers are checked every 30 seconds.
-          </p>
-        </div>
+    <>
+      <PageHeader
+        title="Alerts"
+        sub="One opens when a computer crosses a limit, and clears when it recovers."
+      >
         {canMutate(auth.user) && (
-          <div className="row-actions">
-            <button
-              type="button"
-              className="ghost"
-              disabled={sweepBusy || !canSweep}
-              title={canSweep ? "Check if any computer stopped checking in" : "Choose a lab below first to check its computers."}
-              onClick={() => void runSweep()}
-            >
-              {sweepBusy ? "Checking…" : "Check for offline PCs now"}
-            </button>
-          </div>
-        )}
-      </div>
-      {sweepError !== "" && (
-        <div className="box" role="alert">
-          <p>{sweepError}</p>
-        </div>
-      )}
-      {sweepStatus !== "" && (
-        <div className="box" role="status">
-          <p>{sweepStatus}</p>
-        </div>
-      )}
-
-      {state === "loading" && (
-        <div className="fade-in">
-          <SkeletonCards count={3} />
-          <SkeletonTable columns={6} rows={8} />
-        </div>
-      )}
-      {state === "error" && (
-        <div className="box" role="alert">
-          <p>Could not load alerts.</p>
-          <p className="muted">{message}</p>
-          <button
+          <Button
             type="button"
-            className="ghost"
-            onClick={() => {
-              runLoad();
-            }}
+            variant="secondary"
+            size="sm"
+            disabled={sweepBusy || !canSweep}
+            title={canSweep ? undefined : "Choose a lab below first to check its computers."}
+            onClick={() => void runSweep()}
           >
-            Retry
-          </button>
-        </div>
-      )}
+            {sweepBusy ? "Checking…" : "Check for offline PCs now"}
+          </Button>
+        )}
+      </PageHeader>
+      {sweepError !== "" && <Notice tone="bad">{sweepError}</Notice>}
+      {sweepStatus !== "" && <Notice>{sweepStatus}</Notice>}
+
+      {state === "loading" && <RowsSkeleton rows={8} />}
+      {state === "error" && <LoadError what="alerts" message={message} onRetry={runLoad} />}
       {state === "ok" && (
         <>
-          <SummaryStrip
+          <CountTabs
             label="Filter alerts by state"
-            items={stateItems(counts)}
-            active={stateFilter}
+            items={ALERT_STATES.map((kind) => ({ kind, count: counts[kind] ?? 0 }))}
+            value={stateFilter}
             onPick={setStateFilter}
           />
 
-          <div className="filters">
-            <div className="field">
-              <span>
-                <label htmlFor="lab">Lab</label>
-              </span>
-              <select
-                id="lab"
-                value={labId}
-                onChange={(e) => {
-                  setLabId(e.target.value);
-                  setDeviceId("");
-                  setRuleId("");
-                }}
-              >
-                <option value="">All labs</option>
-                {labs.map((lab) => (
-                  <option key={lab.id} value={lab.id}>
-                    {lab.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <span>
-                <label htmlFor="device">Computer</label>
-              </span>
-              <select id="device" value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
-                <option value="">All computers</option>
-                {devices.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.hostname}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <span>
-                <label htmlFor="rule">Rule</label>
-              </span>
-              <select id="rule" value={ruleId} onChange={(e) => setRuleId(e.target.value)}>
-                <option value="">All rules</option>
-                {Array.from(rules.values()).map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <span>
-                <label htmlFor="alert-state">State</label>
-              </span>
-              <select
-                id="alert-state"
-                value={stateFilter}
-                onChange={(e) => setStateFilter(e.target.value)}
-              >
-                <option value="">All states</option>
-                {ALERT_STATES.map((s) => (
-                  <option key={s} value={s}>
-                    {STATE_LABEL[s]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <span>
-                <label htmlFor="severity">Severity</label>
-              </span>
-              <select
-                id="severity"
-                value={severityFilter}
-                onChange={(e) => setSeverityFilter(e.target.value)}
-              >
-                <option value="">All severities</option>
-                {SEVERITIES.map((s) => (
-                  <option key={s} value={s}>
-                    {SEVERITY_LABEL[s]}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="mb-5 flex flex-wrap gap-2">
+            <Choice
+              id="lab"
+              label="Lab"
+              filter
+              value={labId}
+              onChange={(value) => {
+                setLabId(value);
+                setDeviceId("");
+                setRuleId("");
+              }}
+              options={[["", "All labs"], ...byName(labs)]}
+            />
+            <Choice
+              id="device"
+              label="Computer"
+              filter
+              value={deviceId}
+              onChange={setDeviceId}
+              options={[["", "All computers"], ...byHost(devices)]}
+            />
+            <Choice
+              id="rule"
+              label="Rule"
+              filter
+              value={ruleId}
+              onChange={setRuleId}
+              options={[["", "All rules"], ...byName(Array.from(rules.values()))]}
+            />
+            <Choice
+              id="severity"
+              label="Severity"
+              filter
+              value={severityFilter}
+              onChange={setSeverityFilter}
+              options={[["", "All severities"], ...byLabel(SEVERITY_LABEL)]}
+            />
           </div>
 
           {rows.length === 0 ? (
-            <div className="panel empty">
-              <p>{filtered ? "No alerts match these filters." : "No alerts so far."}</p>
-              <p className="muted">
-                {filtered ? (
-                  "Clear a filter to see more alerts."
-                ) : (
-                  <>
-                    Limits are set in <Link href="/alert-rules">Alert rules</Link>. Without a rule,
-                    nothing raises an alert.
-                  </>
-                )}
-              </p>
-            </div>
+            <Empty title={filtered ? "No alerts match" : "No alerts so far"}>
+              {filtered ? (
+                "Clear a filter to see more alerts."
+              ) : (
+                <>
+                  Limits are set in{" "}
+                  <Link href="/alert-rules" className="link">
+                    Alert rules
+                  </Link>
+                  . Without a rule, nothing raises an alert.
+                </>
+              )}
+            </Empty>
           ) : (
-            <div className="table-wrap">
-              <table className="grid">
-                <thead>
-                  <tr>
-                    <th scope="col">State</th>
-                    <th scope="col">Severity</th>
-                    <th scope="col">Rule</th>
-                    <th scope="col">Computer</th>
-                    <th scope="col">Reading</th>
-                    <th scope="col">Opened</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((alert) => (
-                    <tr key={alert.id} className={rowSpine(alert.state)}>
-                      <td>
-                        <span className={stateBadge(alert.state)}>
-                          {STATE_LABEL[alert.state] ?? alert.state}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={severityBadge(alert.severity)}>
-                          {SEVERITY_LABEL[alert.severity] ?? alert.severity}
-                        </span>
-                      </td>
-                      <td>{rules.get(alert.rule_id)?.name ?? shortId(alert.rule_id)}</td>
-                      <td>
-                        <Link href={`/devices/${alert.device_id}`}>
-                          {deviceName(alert.device_id)}
-                        </Link>
-                      </td>
-                      <td className="num">
-                        {formatReading(alert.triggered_value, rules.get(alert.rule_id)?.metric)}
-                      </td>
-                      <td>
-                        <Link href={`/alerts/${alert.id}`}>{formatTime(alert.opened_at)}</Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col">Alert</TableHead>
+                  <TableHead scope="col">State</TableHead>
+                  <TableHead scope="col">Computer</TableHead>
+                  <TableHead scope="col">Reading</TableHead>
+                  <TableHead scope="col">Severity</TableHead>
+                  <TableHead scope="col">Opened</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((alert) => (
+                  <TableRow key={alert.id}>
+                    <TableCell>
+                      <Link href={`/alerts/${alert.id}`} className="row-link">
+                        {rules.get(alert.rule_id)?.name ?? `Alert ${shortId(alert.id)}`}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      <Mark kind={alert.state} />
+                    </TableCell>
+                    <TableCell>
+                      <Link href={`/devices/${alert.device_id}`} className="row-link font-normal">
+                        {deviceName(alert.device_id)}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      {formatReading(alert.triggered_value, rules.get(alert.rule_id)?.metric)}
+                    </TableCell>
+                    <TableCell>
+                      <Mark kind={alert.severity} />
+                    </TableCell>
+                    <TableCell>{formatTime(alert.opened_at)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
 
-          <div className="pager">
-            <button
-              type="button"
-              className="ghost"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              Previous
-            </button>
-            <span>
-              Page {page} of {totalPages} · {total} alert{total === 1 ? "" : "s"}
-            </span>
-            <button
-              type="button"
-              className="ghost"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            >
-              Next
-            </button>
-          </div>
+          <Pager page={page} pageSize={TABLE_PAGE_SIZE} total={total} noun="alert" onPage={setPage} />
         </>
       )}
-    </div>
+    </>
   );
 }

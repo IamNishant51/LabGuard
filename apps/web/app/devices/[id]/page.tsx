@@ -2,10 +2,24 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CopyIcon, PencilIcon } from "lucide-react";
+import {
+  AuthPending,
+  Choice,
+  ConfirmButton,
+  Empty,
+  Field,
+  LoadError,
+  Mark,
+  Notice,
+  PageHeader,
+  RowsSkeleton,
+} from "../../../components/Kit";
 import TimeChart, { type ChartPoint } from "../../../components/TimeChart";
-import { useRequireAuth } from "../../../components/TopBar";
-import { SkeletonChart, SkeletonDetail, SkeletonText } from "../../../components/Skeletons";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   ApiError,
   ageString,
@@ -16,8 +30,9 @@ import {
   type EnrollmentTokenOut,
   type MetricOut,
 } from "../../../lib/api";
+import { useRequireAuth } from "../../../lib/auth";
 import { copyToClipboard } from "../../../lib/clipboard";
-import { STATUS_LABEL, deviceStatus } from "../../../lib/status";
+import { deviceStatus } from "../../../lib/status";
 import { canMutate } from "../../../lib/lifecycle";
 
 const RANGES = [
@@ -190,47 +205,23 @@ export default function DeviceDetailPage() {
     return Array.from(labels).sort();
   }, [history]);
 
-  if (auth.state === "loading") return <p>Checking sign-in…</p>;
-  if (auth.state === "denied") return <p>Redirecting to login…</p>;
-  if (auth.state === "error")
-    return (
-      <div className="box" role="alert">
-        <p>Could not verify sign-in.</p>
-        <p className="muted">{auth.message}</p>
-      </div>
-    );
+  if (auth.state !== "ok") return <AuthPending auth={auth} />;
+
+  const back = (
+    <Link href="/devices" className="link">
+      Computers
+    </Link>
+  );
+
   if (state.kind === "not-found")
     return (
-      <div className="panel">
-        <h1>Computer not found</h1>
-        <p className="muted">
-          It may not exist, or your account may not have access to its lab.{" "}
-          <Link href="/devices">Back to computers</Link>
-        </p>
-      </div>
+      <Empty title="Computer not found">
+        It may not exist, or your account may not have access to its lab. Go back to {back}.
+      </Empty>
     );
   if (state.kind === "error")
-    return (
-      <div className="box" role="alert">
-        <p>Could not load this computer.</p>
-        <p className="muted">{state.message}</p>
-        <button type="button" className="ghost" onClick={runLoad}>
-          Retry
-        </button>
-      </div>
-    );
-  if (state.kind === "loading" || device === null) {
-    return (
-      <div className="fade-in">
-        <p className="crumb">
-          <Link href="/devices">Computers</Link>
-        </p>
-        <SkeletonText width="280px" height="28px" className="mb" />
-        <SkeletonDetail />
-        <SkeletonChart />
-      </div>
-    );
-  }
+    return <LoadError what="this computer" message={state.message} onRetry={runLoad} />;
+  if (state.kind === "loading" || device === null) return <RowsSkeleton />;
 
   const status = deviceStatus(parseServerTime(device.last_seen_at), nowMs);
   // Captured so handlers (hoisted) keep the non-null narrowing.
@@ -250,7 +241,6 @@ export default function DeviceDetailPage() {
   }
 
   async function revokeToken() {
-    if (!window.confirm("Revoke this computer's key? It stops reporting until you set it up again with a new key.")) return;
     setCredError("");
     setCredMessage("");
     setCredBusy(true);
@@ -270,12 +260,6 @@ export default function DeviceDetailPage() {
   }
 
   async function toggleActive() {
-    if (
-      currentDevice.is_active &&
-      !window.confirm("Disable this computer? LabGuard ignores its readings until you enable it again.")
-    ) {
-      return;
-    }
     setCredError("");
     setCredMessage("");
     setCredBusy(true);
@@ -332,129 +316,39 @@ export default function DeviceDetailPage() {
     token !== null &&
     (parseServerTime(device.last_seen_at) ?? 0) > (parseServerTime(token.issued_at) ?? 0);
 
-  return (
-    <div className="fade-in">
-      <p className="crumb">
-        <Link href="/devices">Computers</Link> / <span className="mono">{device.hostname}</span>
+  const mayEdit = canMutate(auth.user);
+
+  const setup = mayEdit && (
+    <section aria-labelledby="setup-heading" className="mb-12">
+      <h2 id="setup-heading">Setup key</h2>
+      <p className="mt-1 mb-5 max-w-[90ch] text-muted-foreground">
+        Use a key on this PC once, and it sends its CPU, memory and disk readings every 30 seconds.
       </p>
-      <h1>{device.display_name || device.hostname}</h1>
-      <p className="page-sub">
-        <span className={`badge badge-${status}`}>
-          {status === "online" && <span className="pulse-dot" />}
-          {STATUS_LABEL[status]}
-        </span>
-        {!device.is_active && (
-          <>
-            {" "}
-            <span className="badge badge-disabled">Disabled</span>
-          </>
-        )}
-      </p>
+      {credError !== "" && <Notice tone="bad">{credError}</Notice>}
+      {credMessage !== "" && <Notice>{credMessage}</Notice>}
+      {token !== null && connected && (
+        <Notice title="Connected.">{device.hostname} checked in with this key.</Notice>
+      )}
+      {token !== null && !connected && (
+        <div className="mb-6 grid max-w-3xl gap-6">
+          <div>
+            <p className="mb-2 font-medium">Copy this key now. It is shown only once.</p>
+            <Command text={token.token} label="Copy key" onCopy={() => void copyText(token.token, "Setup key")} />
+          </div>
 
-      <div className="panel">
-        <dl className="kv">
-          <dt>Computer name</dt>
-          <dd className="mono"><strong>{device.hostname}</strong></dd>
-          <dt>Label</dt>
-          <dd>
-            {editingName ? (
-              <form className="row-actions" onSubmit={(e) => void saveDisplayName(e)}>
-                <input
-                  type="text"
-                  aria-label="Display name"
-                  maxLength={255}
-                  value={nameDraft}
-                  onChange={(e) => setNameDraft(e.target.value)}
-                />
-                <button type="submit" className="primary" disabled={nameBusy}>
-                  {nameBusy ? "Saving…" : "Save"}
-                </button>
-                <button
-                  type="button"
-                  className="ghost"
-                  disabled={nameBusy}
-                  onClick={() => {
-                    setEditingName(false);
-                    setNameError("");
-                  }}
-                >
-                  Cancel
-                </button>
-                {nameError !== "" && <span role="alert" className="muted">{nameError}</span>}
-              </form>
-            ) : (
-              <span className="row-actions mt0 mb0">
-                <span>{device.display_name ?? "—"}</span>
-                {auth.user !== null && canMutate(auth.user) && (
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={() => {
-                      setNameDraft(device.display_name ?? device.hostname);
-                      setNameError("");
-                      setEditingName(true);
-                    }}
-                  >
-                    Edit name
-                  </button>
-                )}
-              </span>
-            )}
-          </dd>
-          <dt>Operating system</dt>
-          <dd>
-            {device.platform ? <span className="platform-tag">{device.platform}</span> : "—"}
-          </dd>
-          <dt>Agent version</dt>
-          <dd className="mono">{device.agent_version ?? "—"}</dd>
-          <dt>Last check-in</dt>
-          <dd className="num">{ageString(parseServerTime(device.last_seen_at), nowMs)}</dd>
-        </dl>
-      </div>
-
-      {auth.user !== null && canMutate(auth.user) && (
-        <div className="panel">
-          <h2 className="mt0">Connect this computer</h2>
-          <p className="muted">
-            Generate a setup key and use it on this PC. The PC then sends its CPU, memory and disk
-            readings every 30 seconds.
-          </p>
-          {credError !== "" && (
-            <div className="box" role="alert">
-              <p>{credError}</p>
-            </div>
+          {serverIsLocal && (
+            <Notice tone="bad" title="This address only works on this PC.">
+              To connect other PCs, close LabGuard and start it with start-lan.bat.
+            </Notice>
           )}
-          {credMessage !== "" && (
-            <div className="box" role="status">
-              <p>{credMessage}</p>
-            </div>
-          )}
-          {token !== null && connected && (
-            <div className="box" role="status">
-              <p>
-                <strong>Connected.</strong> {device.hostname} checked in with this key.
-              </p>
-            </div>
-          )}
-          {token !== null && !connected && (
-            <div className="panel">
-              <p className="mt0">
-                <strong>Copy this key now. It is shown only once.</strong>
-              </p>
-              <pre className="mono pre-wrap command">{token.token}</pre>
-              <button type="button" className="ghost" onClick={() => void copyText(token.token, "Setup key")}>
-                Copy key
-              </button>
 
-              {serverIsLocal && (
-                <p className="error-text">
-                  The address below only works on this PC. To connect other PCs, close LabGuard and
-                  start it with start-lan.bat.
-                </p>
-              )}
-
-              <h2>On a Windows PC</h2>
-              <ol className="steps">
+          <Tabs defaultValue="windows" className="gap-4">
+            <TabsList>
+              <TabsTrigger value="windows">Windows</TabsTrigger>
+              <TabsTrigger value="ubuntu">Ubuntu</TabsTrigger>
+            </TabsList>
+            <TabsContent value="windows">
+              <ol className="mb-5 grid list-decimal gap-1.5 pl-5">
                 <li>
                   Copy the <code>LabGuard-Agent</code> folder to that PC and double-click{" "}
                   <code>connect.bat</code>.
@@ -463,179 +357,252 @@ export default function DeviceDetailPage() {
                   Enter the server address <code>{server}</code>, then paste the key.
                 </li>
               </ol>
-              <p>Or open PowerShell inside that folder and run this one line:</p>
-              <pre className="mono pre-wrap command">{windowsCmd}</pre>
-              <button type="button" className="ghost" onClick={() => void copyText(windowsCmd, "Windows command")}>
-                Copy Windows command
-              </button>
+              <p className="mb-2">Or open PowerShell inside that folder and run this one line:</p>
+              <Command
+                text={windowsCmd}
+                label="Copy Windows command"
+                onCopy={() => void copyText(windowsCmd, "Windows command")}
+              />
+            </TabsContent>
+            <TabsContent value="ubuntu">
+              <p className="mb-2">
+                Copy the project&apos;s <code>agent</code> folder to that PC, open a terminal in it and
+                run:
+              </p>
+              <Command
+                text={ubuntuCmd}
+                label="Copy Ubuntu command"
+                onCopy={() => void copyText(ubuntuCmd, "Ubuntu command")}
+              />
+            </TabsContent>
+          </Tabs>
+          <p className="text-muted-foreground" role="status">
+            Waiting for the first check-in from {device.hostname}…
+          </p>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant={latest === null && token === null ? "default" : "secondary"}
+          disabled={credBusy}
+          onClick={() => void issueToken()}
+        >
+          Generate setup key
+        </Button>
+        <ConfirmButton
+          title="Revoke this computer's key?"
+          description="It stops reporting until you set it up again with a new key."
+          confirm="Revoke key"
+          destructive
+          disabled={credBusy}
+          onConfirm={() => void revokeToken()}
+        >
+          Revoke key
+        </ConfirmButton>
+        {device.is_active ? (
+          <ConfirmButton
+            title="Disable this computer?"
+            description="LabGuard ignores its readings until you enable it again."
+            confirm="Disable"
+            disabled={credBusy}
+            onConfirm={() => void toggleActive()}
+          >
+            Disable computer
+          </ConfirmButton>
+        ) : (
+          <Button type="button" variant="secondary" size="sm" disabled={credBusy} onClick={() => void toggleActive()}>
+            Enable computer
+          </Button>
+        )}
+      </div>
+    </section>
+  );
 
-              <h2>On an Ubuntu PC</h2>
-              <p>
-                Copy the project&apos;s <code>agent</code> folder to that PC, open a terminal in it
-                and run:
-              </p>
-              <pre className="mono pre-wrap command">{ubuntuCmd}</pre>
-              <button type="button" className="ghost" onClick={() => void copyText(ubuntuCmd, "Ubuntu command")}>
-                Copy Ubuntu command
-              </button>
-              <p className="muted" role="status">
-                Waiting for the first check-in from {device.hostname}…
-              </p>
+  return (
+    <>
+      <PageHeader
+        back={back}
+        title={device.display_name || device.hostname}
+        sub={
+          <span className="flex flex-wrap gap-x-5 gap-y-1">
+            <Mark kind={status} className="text-foreground" />
+            {!device.is_active && <Mark kind="disabled" className="text-foreground" />}
+            {device.last_seen_at !== null && (
+              <span>Checked in {ageString(parseServerTime(device.last_seen_at), nowMs)}</span>
+            )}
+            {device.display_name && <span>{device.hostname}</span>}
+            {device.platform && <span>{device.platform}</span>}
+            {device.agent_version && <span>Agent {device.agent_version}</span>}
+          </span>
+        }
+      >
+        {mayEdit && !editingName && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setNameDraft(device.display_name ?? device.hostname);
+              setNameError("");
+              setEditingName(true);
+            }}
+          >
+            <PencilIcon aria-hidden="true" />
+            Edit label
+          </Button>
+        )}
+      </PageHeader>
+
+      {editingName && (
+        <form className="mb-10 grid max-w-md gap-3" onSubmit={(e) => void saveDisplayName(e)}>
+          {nameError !== "" && <Notice tone="bad">{nameError}</Notice>}
+          <Field id="display-name" label="Label">
+            <Input
+              id="display-name"
+              maxLength={255}
+              autoFocus
+              value={nameDraft}
+              onChange={(e) => setNameDraft(e.target.value)}
+            />
+          </Field>
+          <div className="flex gap-2">
+            <Button type="submit" size="sm" disabled={nameBusy}>
+              {nameBusy ? "Saving…" : "Save"}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" disabled={nameBusy} onClick={() => setEditingName(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {/* A PC that never reported needs its key first; otherwise readings come first. */}
+      {device.last_seen_at === null && setup}
+
+      {latest !== null && (
+        <section aria-label="Current readings" className="mb-12 grid gap-x-10 gap-y-8 rounded-2xl bg-secondary px-6 py-7 sm:grid-cols-2 sm:px-8 lg:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
+          <Reading label="CPU" percent={latest.cpu_percent} warn={70} bad={85} />
+          <Reading label="Memory" percent={latest.memory_percent} warn={70} bad={85} />
+          {latest.volumes.map((v) => (
+            <Reading
+              key={v.label}
+              label={`Disk ${v.label}`}
+              percent={v.disk_percent}
+              warn={75}
+              bad={90}
+              note={`${formatBytes(v.used_bytes)} of ${formatBytes(v.total_bytes)}`}
+            />
+          ))}
+        </section>
+      )}
+
+      {device.last_seen_at !== null && (
+        <section aria-labelledby="history-heading" className="mb-14">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <h2 id="history-heading">History</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              {volumeLabels.length > 1 && (
+                <Choice
+                  id="volume"
+                  label="Disk volume"
+                  filter
+                  value={volumeLabel}
+                  onChange={setVolumeLabel}
+                  options={volumeLabels.map((label) => [label, `Disk ${label}`])}
+                  className="bg-secondary! text-foreground! [&_svg]:text-muted-foreground!"
+                />
+              )}
+              <div role="group" aria-label="Time range" className="flex rounded-full bg-secondary p-1">
+                {RANGES.map((r) => (
+                  <button
+                    key={r.key}
+                    type="button"
+                    aria-pressed={range === r.key}
+                    onClick={() => setRange(r.key)}
+                    className="h-10 rounded-full px-3.5 text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-raised aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-[0_1px_2px_rgb(0_0_0/0.1)] lg:h-7"
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          {truncated && (
+            <p className="mb-4 text-muted-foreground">
+              This range holds more than {HISTORY_MAX_PAGES * HISTORY_PAGE_LIMIT} samples; showing the{" "}
+              {history.length} most recent.
+            </p>
+          )}
+          {history.length === 0 ? (
+            <Empty title="No readings in this range">Try a wider range.</Empty>
+          ) : (
+            <div className="grid gap-x-12 gap-y-10 xl:grid-cols-3">
+              <TimeChart title="CPU" unit="%" points={cpuPoints} emptyText="No CPU samples in this range." />
+              <TimeChart title="Memory" unit="%" points={memPoints} emptyText="No memory samples in this range." />
+              <TimeChart
+                title={volumeLabel ? `Disk ${volumeLabel}` : "Disk"}
+                unit="%"
+                points={diskPoints}
+                emptyText="No disk samples for this volume in this range."
+              />
             </div>
           )}
-          <div className="row-actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={credBusy}
-              onClick={() => void issueToken()}
-            >
-              Generate setup key
-            </button>
-            <button
-              type="button"
-              className="ghost"
-              disabled={credBusy}
-              onClick={() => void revokeToken()}
-            >
-              Revoke key
-            </button>
-            <button
-              type="button"
-              className="ghost"
-              disabled={credBusy}
-              onClick={() => void toggleActive()}
-            >
-              {device.is_active ? "Disable computer" : "Enable computer"}
-            </button>
-          </div>
-        </div>
+        </section>
       )}
 
-      <h2>Current readings</h2>
-      {latest === null ? (
-        <div className="panel">
-          <p className="muted">
-            Waiting for first check-in. Click <strong>Generate setup key</strong> above and run the command on this computer.
-          </p>
-        </div>
-      ) : (
-        <div className="panel">
-          <dl className="kv">
-            <dt>CPU</dt>
-            <dd>
-              <div className="num" style={{ fontWeight: 600 }}>{latest.cpu_percent.toFixed(1)}%</div>
-              <div className="progress-track" style={{ maxWidth: "240px" }}>
-                <div
-                  className={`progress-fill ${latest.cpu_percent > 85 ? "bad" : latest.cpu_percent > 70 ? "warn" : "ok"}`}
-                  style={{ width: `${Math.min(100, Math.max(0, latest.cpu_percent))}%` }}
-                />
-              </div>
-            </dd>
-            <dt>Memory</dt>
-            <dd>
-              <div className="num" style={{ fontWeight: 600 }}>{latest.memory_percent.toFixed(1)}%</div>
-              <div className="progress-track" style={{ maxWidth: "240px" }}>
-                <div
-                  className={`progress-fill ${latest.memory_percent > 85 ? "bad" : latest.memory_percent > 70 ? "warn" : "ok"}`}
-                  style={{ width: `${Math.min(100, Math.max(0, latest.memory_percent))}%` }}
-                />
-              </div>
-            </dd>
-            {latest.volumes.map((v) => (
-              <Fragment key={v.label}>
-                <dt>Disk {v.label}</dt>
-                <dd>
-                  <div className="num">
-                    <strong>{v.disk_percent.toFixed(1)}%</strong> ({formatBytes(v.used_bytes)} of{" "}
-                    {formatBytes(v.total_bytes)})
-                  </div>
-                  <div className="progress-track" style={{ maxWidth: "240px" }}>
-                    <div
-                      className={`progress-fill ${v.disk_percent > 90 ? "bad" : v.disk_percent > 75 ? "warn" : "ok"}`}
-                      style={{ width: `${Math.min(100, Math.max(0, v.disk_percent))}%` }}
-                    />
-                  </div>
-                </dd>
-              </Fragment>
-            ))}
-          </dl>
-        </div>
-      )}
+      {device.last_seen_at !== null && setup}
+    </>
+  );
+}
 
-      <h2>History</h2>
-      <div className="range-row" role="group" aria-label="Time range">
-        {RANGES.map((r) => (
-          <button
-            key={r.key}
-            type="button"
-            className="ghost"
-            aria-pressed={range === r.key}
-            onClick={() => setRange(r.key)}
-          >
-            {r.label}
-          </button>
-        ))}
+function Command({ text, label, onCopy }: { text: string; label: string; onCopy: () => void }) {
+  return (
+    <>
+      <pre className="command">{text}</pre>
+      <Button type="button" variant="secondary" size="sm" className="mt-2" onClick={onCopy}>
+        <CopyIcon aria-hidden="true" />
+        {label}
+      </Button>
+    </>
+  );
+}
+
+function Reading({
+  label,
+  percent,
+  warn,
+  bad,
+  note,
+}: {
+  label: string;
+  percent: number;
+  warn: number;
+  bad: number;
+  note?: string;
+}) {
+  const tone = percent > bad ? "var(--bad)" : percent > warn ? "var(--warn)" : "var(--ink)";
+  return (
+    <div>
+      <p className="text-muted-foreground">{label}</p>
+      <p className="mt-1 flex items-baseline gap-2">
+        <span className="text-[34px] leading-none font-semibold tracking-[-0.035em] tabular-nums">
+          {percent.toFixed(1)}%
+        </span>
+        {percent > warn && (
+          <span style={{ color: percent > bad ? "var(--bad-fg)" : "var(--warn-fg)" }}>
+            {percent > bad ? "Very high" : "High"}
+          </span>
+        )}
+      </p>
+      <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-foreground/15" aria-hidden="true">
+        <div
+          className="h-full rounded-full transition-[width] duration-300"
+          style={{ width: `${Math.min(100, Math.max(0, percent))}%`, background: tone }}
+        />
       </div>
-      {truncated && (
-        <p className="muted">
-          This range holds more than {HISTORY_MAX_PAGES * HISTORY_PAGE_LIMIT}{" "}
-          samples; showing the {history.length} most recent.
-        </p>
-      )}
-      {history.length === 0 ? (
-        <div className="panel">
-          <p>
-            No samples in this range. Heartbeats arrive about every 30 seconds;
-            try a wider range.
-          </p>
-        </div>
-      ) : (
-        <div className="chart-grid">
-          <div className="panel">
-            <TimeChart
-              title="CPU usage"
-              unit="%"
-              points={cpuPoints}
-              emptyText="No CPU samples in this range."
-            />
-          </div>
-          <div className="panel">
-            <TimeChart
-              title="Memory usage"
-              unit="%"
-              points={memPoints}
-              emptyText="No memory samples in this range."
-            />
-          </div>
-          <div className="panel">
-            {volumeLabels.length > 1 && (
-              <div className="field mb">
-                <span>
-                  <label htmlFor="volume">Volume</label>
-                </span>
-                <select
-                  id="volume"
-                  value={volumeLabel}
-                  onChange={(e) => setVolumeLabel(e.target.value)}
-                >
-                  {volumeLabels.map((label) => (
-                    <option key={label} value={label}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            <TimeChart
-              title={volumeLabel ? `Disk usage (${volumeLabel})` : "Disk usage"}
-              unit="%"
-              points={diskPoints}
-              emptyText="No disk samples for this volume in this range."
-            />
-          </div>
-        </div>
-      )}
+      {note && <p className="mt-2 text-[13px] text-muted-foreground tabular-nums">{note}</p>}
     </div>
   );
 }

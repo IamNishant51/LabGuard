@@ -33,16 +33,16 @@ You need internet for this part. Lab PCs need no internet and no Python.
    Write down the number, such as `192.168.1.20`. This guide calls it **SERVER-IP**.
 4. Leave the two LabGuard windows open. Closing them stops the server.
 
-**Check the connection first.** On a lab PC, open a browser and go to `http://SERVER-IP:3000/health`. It must say **Server Connected**. If it does not, go to [If something fails](#if-something-fails) before you continue.
+**Check the connection first.** On a lab PC, open a browser and go to `http://SERVER-IP:3000/health`. It must say **The server is working**. If it does not, go to [If something fails](#if-something-fails) before you continue.
 
 ## Part 2: Set up LabGuard
 
 On your laptop, open `http://localhost:3000` and sign in.
 
-1. **Admin** > Computer Labs: create a lab, for example `Computer Lab 1`.
-2. **Admin** > Staff Accounts: create two test accounts, one **Staff** and one **Viewer**.
-3. Still in Admin, choose **Manage members** for your lab (skip this if it says **Managing**). Add the staff account with the lab role **Staff**, and the viewer account with the lab role **Viewer**.
-4. **Alert Rules** > **New rule**. Create these four. The quick-fill buttons do most of the typing. The first limits are low on purpose, so that you see alerts without overloading a PC.
+1. **Admin** > **Labs** > **New lab**: create a lab, for example `Computer Lab 1`.
+2. **Admin** > **Accounts** > **New account**: create two test accounts, one **Staff** and one **Viewer**.
+3. In **Labs**, choose **Manage** next to your lab. Add the staff account with the lab role **Staff**, and the viewer account with the lab role **Viewer**.
+4. **Alert rules** > **New rule**. Create these four. The quick-fill buttons do most of the typing. The first limits are low on purpose, so that you see alerts without overloading a PC.
 
    | Quick fill | Change the limit to | Checks in a row |
    |---|---|---|
@@ -56,7 +56,7 @@ On your laptop, open `http://localhost:3000` and sign in.
 Repeat this for each PC.
 
 1. On the lab PC, open Command Prompt and type `hostname`. Note the name.
-2. On your laptop: **Computers** > **Add a lab computer** > choose the lab, type that name, **Add Computer**. Then open that computer's page.
+2. On your laptop: **Computers** > **Add computer** > choose the lab, type that name, **Add computer**. Then open that computer's page.
 3. Choose **Generate setup key** and leave the page open. The key is shown only once.
 4. Copy the `LabGuard-Agent` folder from the USB drive to the lab PC's desktop and double-click `connect.bat`.
 5. Enter **SERVER-IP**, then the setup key. To avoid typing the key, sign in to `http://SERVER-IP:3000` on the lab PC, generate the key there, copy it, and right-click in the black window to paste. Log out of LabGuard on that PC afterwards.
@@ -76,16 +76,16 @@ Tick each row. Do them in this order.
 | 1 | Open **Overview** | The number online matches the PCs you connected | ☐ |
 | 2 | Open a PC's page. Compare CPU, memory and disk with Task Manager on that PC | Similar values. CPU changes fast, so it will not match exactly | ☐ |
 | 3 | Wait 3 minutes and look at **History** | The lines grow. Try 1 hour, 24 hours and 7 days | ☐ |
-| 4 | **Edit name** on that page | The new label also appears in Computers | ☐ |
-| 5 | In **Computers**, search a name, then click **Online** and **Offline** in the strip | The list changes to match | ☐ |
+| 4 | **Edit label** on that page | The new label also appears in Computers | ☐ |
+| 5 | In **Computers**, search a name, then click **Online** and **Offline** above the table | The list changes to match | ☐ |
 | 6 | Open **Alerts** about 2 minutes after connecting | A memory alert and a disk alert for each PC | ☐ |
 | 7 | Open the memory alert > **Acknowledge** | State becomes Acknowledged | ☐ |
 | 8 | **Incidents** > **New incident**. Choose the lab, type a title, tick the memory alert, create it | The incident opens with 1 attached alert | ☐ |
-| 9 | **Attach alert** > choose the disk alert > **Attach** | 2 attached alerts | ☐ |
+| 9 | **Attach alert** > choose the disk alert > **Attach alert** | 2 attached alerts | ☐ |
 | 10 | **Edit details**, then **Acknowledge** | The new title and state are saved | ☐ |
-| 11 | Type how it was fixed > **Resolve incident** | State becomes Resolved, with your note | ☐ |
-| 12 | **Reports** > **Download CSV for Excel** | Excel opens it, with the lab name and your note | ☐ |
-| 13 | **Alert Rules** > edit High RAM to `99` | The open memory alert clears at the next check-in, within 30 seconds | ☐ |
+| 11 | Type how it was fixed > **Resolve incident** > **Close incident** | State becomes Resolved, with your note | ☐ |
+| 12 | **Reports** > **Download CSV** | Excel opens it, with the lab name and your note | ☐ |
+| 13 | **Alert rules** > edit High RAM to `99` | The open memory alert clears at the next check-in, within 30 seconds | ☐ |
 | 14 | Close the agent window on PC 1. Start a timer | **Delayed** after 2 minutes. An offline alert within about 3 minutes | ☐ |
 | 15 | Keep waiting | **Offline** after 10 minutes | ☐ |
 | 16 | On PC 1, run `connect.bat` again with the same key | Online again. The offline alert clears by itself | ☐ |
@@ -97,7 +97,7 @@ Tick each row. Do them in this order.
 | 22 | Sign in as the **Viewer** in a private window | Can look at everything in the lab. No New incident button and no Admin page | ☐ |
 | 23 | Sign in as the **Staff** account | Can handle alerts and incidents. Adding a computer is refused | ☐ |
 | 24 | In **Admin**, set a new password for the Viewer | The Viewer is signed out and must use the new password | ☐ |
-| 25 | **Admin** > Activity History | Your changes are listed with times and names | ☐ |
+| 25 | **Admin** > **Activity** | Your changes are listed with times and names | ☐ |
 | 26 | Type a wrong password on the sign-in page | A clear error, and no sign-in | ☐ |
 | 27 | Open `http://SERVER-IP:3000` on your phone (same network) | The pages fit the screen | ☐ |
 

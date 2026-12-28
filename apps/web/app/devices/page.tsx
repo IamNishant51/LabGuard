@@ -3,9 +3,33 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRequireAuth } from "../../components/TopBar";
-import SummaryStrip, { statusItems } from "../../components/SummaryStrip";
-import { SkeletonCards, SkeletonTable } from "../../components/Skeletons";
+import { PlusIcon } from "lucide-react";
+import {
+  AuthPending,
+  Choice,
+  CountTabs,
+  Empty,
+  Field,
+  FormSheet,
+  LoadError,
+  Mark,
+  Notice,
+  PageHeader,
+  Pager,
+  RowsSkeleton,
+  SearchInput,
+  byName,
+} from "../../components/Kit";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   ApiError,
   ageString,
@@ -14,8 +38,9 @@ import {
   type DeviceOut,
   type LabOut,
 } from "../../lib/api";
+import { useRequireAuth } from "../../lib/auth";
 import { STATUS_LABEL, deviceStatus, type DeviceStatus } from "../../lib/status";
-import { canMutate, rowSpine } from "../../lib/lifecycle";
+import { canMutate } from "../../lib/lifecycle";
 
 const TABLE_PAGE_SIZE = 25;
 const REFRESH_MS = 30_000;
@@ -70,6 +95,7 @@ function DevicesView() {
   const [regMessage, setRegMessage] = useState("");
   const [regCreatedId, setRegCreatedId] = useState("");
   const [registering, setRegistering] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   const requestId = useRef(0);
   const pollController = useRef<AbortController | null>(null);
@@ -168,7 +194,7 @@ function DevicesView() {
       setRegHostname("");
       setRegDisplayName("");
       setRegCreatedId(created.id);
-      setRegMessage(`${created.hostname} added. Next, connect it:`);
+      setRegMessage(`${created.hostname} added.`);
       setRefreshKey((key) => key + 1);
     } catch (err) {
       setRegError(err instanceof Error ? err.message : "Could not register the device.");
@@ -177,292 +203,190 @@ function DevicesView() {
     }
   }
 
-  if (auth.state === "loading") return <p>Checking sign-in…</p>;
-  if (auth.state === "denied") return <p>Redirecting to login…</p>;
-  if (auth.state === "error")
-    return (
-      <div className="box" role="alert">
-        <p>Could not verify sign-in.</p>
-        <p className="muted">{auth.message}</p>
-      </div>
-    );
+  if (auth.state !== "ok") return <AuthPending auth={auth} />;
 
-  const totalPages = Math.max(1, Math.ceil(total / TABLE_PAGE_SIZE));
   const filtered =
     query !== "" || labId !== "" || activeFilter !== "" || statusFilter !== "";
 
   return (
-    <div className="fade-in">
-      <h1>Computers</h1>
-      <p className="page-sub">
-        Every PC added to LabGuard. The time since its last check-in decides its status.
-      </p>
+    <>
+      <PageHeader title="Computers" sub="A PC's status comes from the time since it last checked in.">
+        {canMutate(auth.user) && (
+          <Button type="button" size="sm" onClick={() => setAdding(true)}>
+            <PlusIcon aria-hidden="true" />
+            Add computer
+          </Button>
+        )}
+      </PageHeader>
 
-      {state === "loading" && (
-        <div className="fade-in">
-          <SkeletonCards count={3} />
-          <SkeletonTable columns={6} rows={8} />
-        </div>
-      )}
-      {state === "error" && (
-        <div className="box" role="alert">
-          <p>Could not load computers.</p>
-          <p className="muted">{message}</p>
-          <button type="button" className="ghost" onClick={runLoad}>
-            Retry
-          </button>
-        </div>
-      )}
+      <FormSheet
+        open={adding}
+        onOpenChange={(open) => {
+          setAdding(open);
+          setRegError("");
+          setRegMessage("");
+          setRegCreatedId("");
+        }}
+        title="Add a lab computer"
+        description={
+          <>
+            To see a PC&apos;s name, run <code>hostname</code> in its Command Prompt or terminal.
+          </>
+        }
+      >
+        {regError !== "" && <Notice tone="bad">{regError}</Notice>}
+        {regMessage !== "" && (
+          <Notice title={regMessage}>
+            Next,{" "}
+            <Link href={`/devices/${regCreatedId}`} className="link">
+              open its page to get the setup key
+            </Link>
+            .
+          </Notice>
+        )}
+        <form className="grid gap-5" onSubmit={(e) => void registerDevice(e)}>
+          <Field id="reg-lab" label="Lab">
+            <Choice
+              id="reg-lab"
+              value={regLabId}
+              onChange={setRegLabId}
+              placeholder="Choose a lab"
+              options={byName(labs)}
+            />
+          </Field>
+          <Field id="reg-hostname" label="Computer name">
+            <Input
+              id="reg-hostname"
+              maxLength={255}
+              placeholder="lab1-pc-01"
+              value={regHostname}
+              onChange={(e) => setRegHostname(e.target.value)}
+              required
+            />
+          </Field>
+          <Field id="reg-display" label="Label (optional)">
+            <Input
+              id="reg-display"
+              maxLength={255}
+              placeholder="Front row, seat 1"
+              value={regDisplayName}
+              onChange={(e) => setRegDisplayName(e.target.value)}
+            />
+          </Field>
+          <Button type="submit" size="sm" className="mt-1 justify-self-start" disabled={registering}>
+            {registering ? "Adding…" : "Add computer"}
+          </Button>
+        </form>
+      </FormSheet>
 
-      {auth.user !== null && canMutate(auth.user) && (
-        <details className="panel">
-          <summary>
-            <strong>Add a lab computer</strong>
-          </summary>
-          <p className="muted">
-            Step 1: Choose the lab and enter the computer&apos;s name (run <code>hostname</code> in
-            Command Prompt or Terminal to check it). Step 2: Open the computer from the list below
-            to get its setup command.
-          </p>
-          {regError !== "" && (
-            <div className="box" role="alert">
-              <p>{regError}</p>
-            </div>
-          )}
-          {regMessage !== "" && (
-            <div className="box" role="status">
-              <p>
-                {regMessage}{" "}
-                {regCreatedId !== "" && (
-                  <Link href={`/devices/${regCreatedId}`}>open its page to get the setup key</Link>
-                )}
-              </p>
-            </div>
-          )}
-          <form className="filters" onSubmit={(e) => void registerDevice(e)}>
-            <div className="field">
-              <label htmlFor="reg-lab">Lab</label>
-              <select
-                id="reg-lab"
-                value={regLabId}
-                onChange={(e) => setRegLabId(e.target.value)}
-                required
-              >
-                <option value="">Choose a lab…</option>
-                {labs.map((lab) => (
-                  <option key={lab.id} value={lab.id}>
-                    {lab.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="reg-hostname">Computer Name (Hostname)</label>
-              <input
-                id="reg-hostname"
-                type="text"
-                maxLength={255}
-                placeholder="lab1-pc-01"
-                value={regHostname}
-                onChange={(e) => setRegHostname(e.target.value)}
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="reg-display">Friendly Label (optional)</label>
-              <input
-                id="reg-display"
-                type="text"
-                maxLength={255}
-                placeholder="Front Row Seat 1"
-                value={regDisplayName}
-                onChange={(e) => setRegDisplayName(e.target.value)}
-              />
-            </div>
-            <button type="submit" className="primary" disabled={registering}>
-              {registering ? "Adding…" : "Add Computer"}
-            </button>
-          </form>
-        </details>
-      )}
-
+      {state === "loading" && <RowsSkeleton rows={8} />}
+      {state === "error" && <LoadError what="computers" message={message} onRetry={runLoad} />}
       {state === "ok" && (
         <>
-          <SummaryStrip
+          <CountTabs
             label="Filter computers by status"
-            items={statusItems(counts)}
-            active={statusFilter}
-            onPick={(key) => setStatusFilter(key as StatusFilter)}
+            items={(Object.keys(STATUS_LABEL) as DeviceStatus[]).map((kind) => ({ kind, count: counts[kind] }))}
+            value={statusFilter}
+            onPick={(kind) => setStatusFilter(kind as StatusFilter)}
           />
 
-          <div className="filters">
-            <div className="field">
-              <span>
-                <label htmlFor="q">Name or label</label>
-              </span>
-              <input
-                id="q"
-                type="text"
-                placeholder="e.g. lab1-pc-01"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <span>
-                <label htmlFor="lab">Lab</label>
-              </span>
-              <select id="lab" value={labId} onChange={(e) => setLabId(e.target.value)}>
-                <option value="">All labs</option>
-                {labs.map((lab) => (
-                  <option key={lab.id} value={lab.id}>
-                    {lab.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <span>
-                <label htmlFor="status">Status</label>
-              </span>
-              <select
-                id="status"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-              >
-                <option value="">All statuses</option>
-                {(Object.keys(STATUS_LABEL) as DeviceStatus[]).map((s) => (
-                  <option key={s} value={s}>
-                    {STATUS_LABEL[s]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <span>
-                <label htmlFor="active">Monitoring</label>
-              </span>
-              <select
-                id="active"
-                value={activeFilter}
-                onChange={(e) => setActiveFilter(e.target.value as "" | "true" | "false")}
-              >
-                <option value="">Enabled &amp; disabled</option>
-                <option value="true">Enabled only</option>
-                <option value="false">Disabled only</option>
-              </select>
-            </div>
+          <div className="mb-5 flex flex-wrap gap-2">
+            <SearchInput
+              id="q"
+              aria-label="Search by name or label"
+              placeholder="Search name or label"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <Choice
+              id="lab"
+              label="Lab"
+              filter
+              value={labId}
+              onChange={setLabId}
+              options={[["", "All labs"], ...byName(labs)]}
+            />
+            <Choice
+              id="active"
+              label="Monitoring"
+              filter
+              value={activeFilter}
+              onChange={(value) => setActiveFilter(value as "" | "true" | "false")}
+              options={[
+                ["", "Enabled and disabled"],
+                ["true", "Enabled only"],
+                ["false", "Disabled only"],
+              ]}
+            />
           </div>
 
           {rows.length === 0 ? (
-            <div className="panel empty">
-              {filtered ? (
-                <>
-                  <p>No computers match these filters.</p>
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={() => {
-                      setQuery("");
-                      setLabId("");
-                      setActiveFilter("");
-                      setStatusFilter("");
-                    }}
-                  >
-                    Clear filters
-                  </button>
-                </>
-              ) : (
-                <>
-                  <p>No computers yet.</p>
-                  <p className="muted">
-                    {labs.length === 0
-                      ? "An admin has to create a lab first, on the Admin page."
-                      : "Open “Add a lab computer” above, choose a lab and type the PC's name."}
-                  </p>
-                </>
-              )}
-            </div>
+            filtered ? (
+              <Empty title="No computers match">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => {
+                    setQuery("");
+                    setLabId("");
+                    setActiveFilter("");
+                    setStatusFilter("");
+                  }}
+                >
+                  Clear filters
+                </Button>
+              </Empty>
+            ) : (
+              <Empty title="No computers yet">
+                {labs.length === 0
+                  ? "An admin has to create a lab first, on the Admin page."
+                  : "Choose “Add computer”, pick a lab and type the PC's name."}
+              </Empty>
+            )
           ) : (
-            <div className="table-wrap">
-              <table className="grid">
-                <thead>
-                  <tr>
-                    <th scope="col">Computer</th>
-                    <th scope="col">Lab</th>
-                    <th scope="col">Operating System</th>
-                    <th scope="col">Agent</th>
-                    <th scope="col">Last check-in</th>
-                    <th scope="col">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((device) => {
-                    const status = statusOf(device, nowMs);
-                    return (
-                      <tr key={device.id} className={rowSpine(status)}>
-                        <td className="mono">
-                          <Link href={`/devices/${device.id}`} style={{ fontWeight: 600 }}>{device.hostname}</Link>
-                          {device.display_name && (
-                            <span className="muted"> · {device.display_name}</span>
-                          )}
-                        </td>
-                        <td>{labName(device.lab_id)}</td>
-                        <td>
-                          {device.platform ? (
-                            <span className="platform-tag">{device.platform}</span>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td className="mono">{device.agent_version ?? "—"}</td>
-                        <td className="num">
-                          {ageString(parseServerTime(device.last_seen_at), nowMs)}
-                        </td>
-                        <td>
-                          <span className={`badge badge-${status}`}>
-                            {status === "online" && <span className="pulse-dot" />}
-                            {STATUS_LABEL[status]}
-                          </span>
-                          {!device.is_active && (
-                            <>
-                              {" "}
-                              <span className="badge badge-disabled">Disabled</span>
-                            </>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col">Computer</TableHead>
+                  <TableHead scope="col">Status</TableHead>
+                  <TableHead scope="col">Last check-in</TableHead>
+                  <TableHead scope="col">Lab</TableHead>
+                  <TableHead scope="col">Operating system</TableHead>
+                  <TableHead scope="col">Agent</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((device) => (
+                  <TableRow key={device.id}>
+                    <TableCell>
+                      <Link href={`/devices/${device.id}`} className="row-link">
+                        {device.hostname}
+                      </Link>
+                      {device.display_name && (
+                        <span className="block text-[13px] text-muted-foreground">{device.display_name}</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <span className="flex gap-4">
+                        <Mark kind={statusOf(device, nowMs)} />
+                        {!device.is_active && <Mark kind="disabled" />}
+                      </span>
+                    </TableCell>
+                    <TableCell>{ageString(parseServerTime(device.last_seen_at), nowMs)}</TableCell>
+                    <TableCell>{labName(device.lab_id)}</TableCell>
+                    <TableCell>{device.platform ?? "—"}</TableCell>
+                    <TableCell>{device.agent_version ?? "—"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
 
-          <div className="pager">
-            <button
-              type="button"
-              className="ghost"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              Previous
-            </button>
-            <span>
-              Page {page} of {totalPages} · {total} computer
-              {total === 1 ? "" : "s"}
-            </span>
-            <button
-              type="button"
-              className="ghost"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            >
-              Next
-            </button>
-          </div>
+          <Pager page={page} pageSize={TABLE_PAGE_SIZE} total={total} noun="computer" onPage={setPage} />
         </>
       )}
-    </div>
+    </>
   );
 }
