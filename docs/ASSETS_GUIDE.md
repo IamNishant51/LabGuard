@@ -1,6 +1,6 @@
 # LabGuard Landing Page Visual Assets Guide
 
-> **What the page uses now:** `lab-monitor.webp`, `lab-desk.webp`, `privacy.webp` and `questions.webp`. They are cut-outs with transparent backgrounds. The first two come from the original PNG files of assets 1 and 5 below. The last two were generated with Gemini from the prompts in the next section. The older specifications below are kept for reference.
+> **What the page uses now:** `lab-monitor.webp`, `lab-desk.webp`, `privacy.webp` and `questions.webp`. They are cut-outs with transparent backgrounds. `lab-monitor.webp` comes from the original PNG file of asset 1 below. The other three were generated with Gemini from the prompts in the next section. The older specifications below are kept for reference.
 
 ## Cut-outs for the privacy and questions sections
 
@@ -35,6 +35,54 @@ Do not include: people, hands, speech bubbles, any words, letters or numbers oth
 ```
 
 This guide defines the 5 primary visual assets and the OpenGraph social card for the LabGuard landing page, strictly adhering to the **Apple Design System** specified in [docs/DESIGN.md](file:///C:/Users/nisha/Desktop/LabGuard-OpenCode-Starter/docs/DESIGN.md).
+
+### "At home on Windows and Ubuntu."
+
+Made and in use as `lab-desk.webp` on the landing page and `/setup`.
+
+```
+Ultra-realistic studio product photograph: two identical slim aluminium desktop monitors side by side on one long light oak desk, seen straight from the front at eye level. The left screen shows a calm blue abstract wallpaper of soft folded ribbons, with a thin light taskbar of small plain icons centred at the bottom. The right screen shows an abstract wallpaper of large flat shapes in deep purple and warm orange, with a thin dark dock of small plain icons down its left edge. Each screen has one small white rounded card in the middle with a green tick and three simple green bars. Between the two stands sits a small aluminium network switch, with one blue network cable running neatly from it to each monitor. The idea: two different systems, one lab, both connected.
+
+Style: premium minimal industrial design, bead-blasted matte aluminium, dark glass and light oak, precise edges, clean and calm. Soft diffused studio light from the upper left, gentle highlights, natural colours, 85mm lens, everything in sharp focus.
+
+Background: fully transparent (PNG with alpha channel). Isolated cut-out only: no backdrop, no wall, no floor, no cast shadow behind the desk, no glow. Clean, crisp edges that look right on both a white page and a near-black page.
+
+Composition: very wide 2:1 landscape. The desk top runs the full width and touches both the left and right edges of the image. The monitors are large and centred, fill most of the height and are not cropped. Only the desk top and its front edge are visible at the bottom, no legs. Highest resolution, 4K.
+
+Do not include: people, hands, keyboards, mice, any text, letters, numbers, logos, brand marks, watermark, checkerboard pattern, neon, holograms, cartoon or plastic toy look.
+```
+
+### GitHub README banner
+
+Made and in use as `docs/images/banner.webp`. The logo and text were added on top.
+
+```
+Ultra-realistic wide studio photograph of a small, tidy college computer lab in the evening: two rows of slim aluminium monitors on light oak desks, receding gently into the distance on the right side of the image. Most screens glow softly with three simple green horizontal bars. One screen in the front row glows amber with a simple clock symbol, so the eye goes to it. The idea: you can see at a glance which PC needs help.
+
+Style: premium minimal industrial design, bead-blasted matte aluminium, dark glass and light oak, precise edges, clean and calm. Soft diffused studio light from the upper left, gentle highlights, natural colours, 85mm lens, everything in sharp focus.
+
+Background: one flat, solid dark colour, exactly #1D1D20, filling the whole image and the entire left side, with no gradient and no vignette. The desks fade softly into that colour at the edges.
+
+Composition: very wide 2:1 landscape. The left 45 percent is completely empty flat background, reserved for a logo and title added later. All objects stay in the right 55 percent. Highest resolution, 4K.
+
+Do not include: people, any text, letters, numbers, logos, brand marks, watermark, windows, posters, neon, holograms, cartoon or plastic toy look.
+```
+
+### GitHub README "How it works" picture
+
+Made and in use as `docs/images/how-it-works.webp`. The labels were added on top.
+
+```
+Ultra-realistic studio product photograph of three objects in one straight line, evenly spaced, joined from left to right by one blue network cable. Left: a small group of three slim aluminium lab monitors, each screen showing three simple green bars. Middle: one compact aluminium server box with a single small blue status light (#0066cc). Right: an open aluminium laptop whose screen shows a neat grid of small rounded squares, all green except one amber. The idea: lab PCs send readings to one server, and staff see them in one place.
+
+Style: premium minimal industrial design, bead-blasted matte aluminium, dark glass and light oak, precise edges, clean and calm. Soft diffused studio light from the upper left, gentle highlights, natural colours, 85mm lens, everything in sharp focus.
+
+Background: one flat, solid dark colour, exactly #1D1D20, filling the whole image, with no gradient and no vignette. Only a very soft contact shadow under each object.
+
+Composition: very wide 21:9 landscape, straight front view from slightly above, all objects the same visual size, generous empty space above and below, nothing cropped. Highest resolution, 4K.
+
+Do not include: people, hands, arrows, any text, letters, numbers, logos, brand marks, watermark, neon, holograms, cartoon or plastic toy look.
+```
 
 ---
 

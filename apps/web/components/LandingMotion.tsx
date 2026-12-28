@@ -87,7 +87,7 @@ export default function LandingMotion() {
 
       // The footer is uncovered from behind the page, then its name rises letter by letter.
       const uncover = { trigger: ".lp-footer", start: "top bottom", end: "bottom bottom", scrub: true };
-      gsap.fromTo(".lp-footer-in", { y: () => innerHeight * -0.14 }, { y: 0, ease: "none", scrollTrigger: uncover });
+      gsap.fromTo(".lp-footer-in", { y: () => innerHeight * -0.22 }, { y: 0, ease: "none", scrollTrigger: uncover });
       gsap.fromTo(
         ".lp-name span",
         { yPercent: 75 },

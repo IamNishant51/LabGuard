@@ -78,7 +78,8 @@ function PcDetails({ pc }: { pc: Pc }) {
   );
 }
 
-export default function LabRoom() {
+/** `children` are the page's main actions. They share a row with the status filters. */
+export default function LabRoom({ children }: { children: React.ReactNode }) {
   const [filter, setFilter] = useState<Status | "">("");
   // One Tab stop for the room; arrow keys move between seats.
   const [current, setCurrent] = useState(0);
@@ -150,21 +151,24 @@ export default function LabRoom() {
         ))}
       </div>
 
-      <ToggleGroup
-        type="single"
-        spacing={1}
-        value={filter}
-        onValueChange={(value) => setFilter(value as Status | "")}
-        aria-label="Highlight PCs by status"
-        className="lp-filter"
-      >
-        {(Object.keys(STATUS) as Status[]).map((status) => (
-          <ToggleGroupItem key={status} value={status} className="lp-filter-item">
-            <Mark kind={status} /> <b>{PCS.filter((pc) => pc.status === status).length}</b>
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-      <p className="lp-room-note">Demo data. Select a PC to see everything LabGuard reads.</p>
+      <div className="lp-bar">
+        <div className="lp-actions">{children}</div>
+        <ToggleGroup
+          type="single"
+          spacing={1}
+          value={filter}
+          onValueChange={(value) => setFilter(value as Status | "")}
+          aria-label="Highlight PCs by status"
+          className="lp-filter"
+        >
+          {(Object.keys(STATUS) as Status[]).map((status) => (
+            <ToggleGroupItem key={status} value={status} className="lp-filter-item">
+              <Mark kind={status} /> <b>{PCS.filter((pc) => pc.status === status).length}</b>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <p className="lp-room-note">Demo data. Select a PC to see everything LabGuard reads.</p>
+      </div>
     </div>
   );
 }

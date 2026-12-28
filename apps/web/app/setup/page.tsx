@@ -302,8 +302,8 @@ export default function SetupPage() {
         <img
           src="/images/lab-desk.webp"
           alt="A Windows PC and an Ubuntu PC on one desk, joined by a network switch"
-          width={2880}
-          height={1405}
+          width={1772}
+          height={719}
           className="h-auto w-full"
         />
       </header>

@@ -1,14 +1,43 @@
-# LabGuard
+<p align="center">
+  <img src="docs/images/banner.webp" alt="LabGuard. Know every lab PC. Respect every student." width="100%">
+</p>
 
-**Simple, privacy-first computer lab monitoring and issue tracking for colleges.**
+<p align="center">
+  <strong>Simple, privacy-first computer lab monitoring and issue tracking for colleges.</strong>
+</p>
 
-LabGuard lets lab assistants, teachers, and IT staff see which lab computers are online, check CPU / memory / disk health, get automatic alerts when something goes wrong, and track fixes — **without ever spying on students** (no screenshots, no keystrokes, no personal files, no browser history).
+<p align="center">
+  <a href="https://github.com/IamNishant51/LabGuard/actions/workflows/ci.yml"><img src="https://github.com/IamNishant51/LabGuard/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+</p>
 
-> Need a walkthrough for non-technical staff? See [USAGE_GUIDE.md](USAGE_GUIDE.md) or open **Help Guide** inside the web app (`/guide`).
+<p align="center">
+  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
+  <a href="#how-to-use-labguard">How to use it</a> &nbsp;·&nbsp;
+  <a href="COLLEGE_TEST_GUIDE.md">Real lab test</a> &nbsp;·&nbsp;
+  <a href="#security-and-privacy">Privacy</a> &nbsp;·&nbsp;
+  <a href="USAGE_GUIDE.md">Staff guide</a>
+</p>
 
----
+LabGuard shows lab staff which computers are online, how their CPU, memory and disks are doing, and what needs fixing. It never spies on students: no screenshots, no keystrokes, no personal files, no browser history.
 
-## Quick Start (1-Step Launch)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.webp">
+  <img src="docs/images/overview-light.webp" alt="Overview page: every lab computer with its status, plus recent alerts and incidents">
+</picture>
+
+## How it works
+
+<img src="docs/images/how-it-works.webp" alt="Lab PCs send readings every 30 seconds to your server, and lab staff see which PC needs help" width="100%">
+
+## Screenshots
+
+| Computer | Alerts | Incident |
+|---|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/computer-dark.webp"><img src="docs/images/computer-light.webp" alt="Computer page: CPU, memory and disk readings with history charts"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/alerts-dark.webp"><img src="docs/images/alerts-light.webp" alt="Alerts page: open and acknowledged alerts in a table"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/incident-dark.webp"><img src="docs/images/incident-light.webp" alt="Incident page: details, attached alerts and a box for the fix"></picture> |
+
+Screenshots show the included demo data and follow your GitHub theme. The banner and "How it works" pictures are illustrations.
+
+## Quick start
 
 ### Windows
 Double-click **`start.bat`** (or run `.\start.ps1` in PowerShell).
@@ -37,9 +66,7 @@ Double-click **`start-lan.bat`** (Windows). It uses a separate, empty database, 
 
 *(Tip: On the Sign-In page, click **Admin demo** or **Staff demo** to sign in without typing.)*
 
----
-
-## How to Use LabGuard (5 Simple Steps)
+## How to use LabGuard
 
 1. **Sign In** at `http://localhost:3000/login` using the **Admin demo** or **Staff demo** button.
 2. **Check Lab Overview** (`/dashboard`) to see how many computers are **Online**, **Delayed**, **Offline**, or **Not connected**, plus any open alerts or incidents.
@@ -52,9 +79,7 @@ Double-click **`start-lan.bat`** (Windows). It uses a separate, empty database, 
    - Group related alerts into a ticket under **Incidents** (`/incidents`) and write down how it was fixed.
    - Download clean Excel-ready spreadsheets under **Reports** (`/reports`).
 
----
-
-## System Architecture (4 Clean Parts)
+## Architecture
 
 | Component | Folder | Technology | Role |
 |---|---|---|---|
@@ -63,18 +88,14 @@ Double-click **`start-lan.bat`** (Windows). It uses a separate, empty database, 
 | **Monitoring Agent** | `agent` | Python 3.12, `psutil`, `httpx` | Runs on Windows 10/11 & Ubuntu LTS PCs; sends CPU/RAM/disk every 30s |
 | **Database** | `infra` / `services/api` | PostgreSQL 16 (production) or SQLite (local demo) | Stores labs, devices, metrics, alerts, incidents, audit logs |
 
----
-
-## Security & Privacy Guarantees
+## Security and privacy
 
 - **Zero Student Surveillance:** Only collects hostname, OS, CPU %, RAM %, disk space, agent version, and check-in timestamps. Never collects keystrokes, screenshots, files, browser history, webcam/mic, or student usernames.
 - **No Remote Control:** No remote shell, shutdown, or command execution exists anywhere in the agent or API.
 - **Safe Credentials:** Staff passwords use bcrypt (cost 12); sessions use `HttpOnly` cookies; each lab computer has its own revocable setup key stored only as a SHA-256 hash.
 - **Audit Trail:** All account, lab, computer, rule, alert, and incident changes are recorded in an immutable activity log.
 
----
-
-## Technical Verification & Tests
+## Run the tests
 
 Run from the repository root:
 

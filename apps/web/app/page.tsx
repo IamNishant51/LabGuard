@@ -116,14 +116,13 @@ export default function LandingPage() {
             <h1>
               Know every lab PC. <span>Respect every student.</span>
             </h1>
-            <div className="lp-actions">
-              <LandingHeroAuth />
-              <Button asChild variant="outline">
-                <Link href="/setup">How setup works</Link>
-              </Button>
-            </div>
           </div>
-          <LabRoom />
+          <LabRoom>
+            <LandingHeroAuth />
+            <Button asChild variant="outline">
+              <Link href="/setup">How setup works</Link>
+            </Button>
+          </LabRoom>
         </div>
       </section>
 
@@ -188,8 +187,8 @@ export default function LandingPage() {
           className="lp-desk"
           name="lab-desk"
           alt="A Windows PC and an Ubuntu PC side by side on a desk, joined by a network switch"
-          width={2880}
-          height={1405}
+          width={1772}
+          height={719}
         />
       </section>
 

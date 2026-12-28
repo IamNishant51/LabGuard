@@ -170,10 +170,6 @@ main:has(.lp) {
   gap: 24px;
 }
 
-.lp-hero .lp-actions {
-  justify-content: center;
-}
-
 .lp-hero h1 {
   font-size: 12.6vw;
 }
@@ -294,6 +290,15 @@ main:has(.lp) {
   border-radius: 0 0 5px;
 }
 
+/* The two actions, then the filters. */
+.lp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px 32px;
+}
+
 .lp-filter {
   flex-wrap: wrap;
   justify-content: center;
@@ -330,7 +335,7 @@ main:has(.lp) {
 }
 
 .lp-room-note {
-  margin-top: -10px;
+  flex-basis: 100%;
   color: var(--lp-ink-muted);
   font-size: 14px;
   text-align: center;
@@ -465,12 +470,12 @@ main:has(.lp) {
   padding: 72px 20px 40px;
 }
 
-/* The desk runs past both edges, and its legs past the bottom. */
+/* The desk runs into both edges of the window and stands on the bottom of the section. */
 .lp-desk {
-  width: 150%;
+  width: 108%;
   max-width: none;
   height: auto;
-  margin: 0 -25% -9%;
+  margin: 0 -4%;
   transform-origin: 50% 0;
 }
 
@@ -518,6 +523,7 @@ main:has(.lp) {
   flex-direction: column;
   justify-content: space-between;
   gap: 56px;
+  min-height: calc(100svh - var(--lp-nav-height));
 }
 
 .lp-footer-top {
@@ -560,16 +566,17 @@ main:has(.lp) {
   color: var(--blue);
 }
 
-/* The name stands on the bottom edge, quiet enough to stay behind the links. */
+/* The name spans the window on the bottom edge. It is stretched sideways, so it is wide without being tall. */
 .lp-name {
   display: flex;
   justify-content: center;
   overflow: clip;
   color: #4a4a51;
-  font-size: clamp(64px, 10vw, 152px);
+  font-size: 16vw;
   font-weight: 600;
   line-height: 0.8;
   letter-spacing: -0.05em;
+  transform: scaleX(1.36);
   user-select: none;
 }
 
@@ -642,15 +649,11 @@ main:has(.lp) {
     max-width: none;
   }
 
-  /* Anything too tall for the window loses table leg, not heading. */
+  /* Anything too tall for the window loses desk edge, not heading. */
   .lp-desk {
     flex: none;
     width: 100%;
-    margin: 0 0 -7%;
-  }
-
-  .lp-footer-in {
-    min-height: 64svh;
+    margin: 0;
   }
 
   .lp-footer-top {
