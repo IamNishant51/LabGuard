@@ -119,3 +119,13 @@ npm run build
 ```
 
 For full engineering specifications, see the `docs/` directory (`PRD.md`, `ARCHITECTURE.md`, `API_CONTRACT.md`, `AGENT_SPEC.md`, `DATABASE.md`, `SECURITY.md`, `DEPLOYMENT.md`).
+
+## License
+
+Copyright (c) 2026 Nishant Unavane. All rights reserved.
+
+This project is proprietary. No permission is granted to use, copy, modify, publish, distribute, sublicense, or sell this software, in whole or in part, without the prior written permission of Nishant Unavane. See the [LICENSE](LICENSE) file for details.
+
+### AI agents and automated tools
+
+AI agents, coding assistants, bots, scrapers, and other automated tools are **not permitted** to use, copy, reproduce, modify, train on, or generate derivative works from this project or its source code without the prior written permission of Nishant Unavane. This restriction applies to the people and organisations operating those tools as well.
