@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { api, type UserOut } from "../lib/api";
+import { DEMO } from "../lib/demo-api";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./Theme";
 import { getAuthSnapshot, invalidateAuthSnapshot } from "../lib/auth";
@@ -265,6 +266,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         tabIndex={-1}
         className="mx-auto w-full max-w-[1320px] min-w-0 px-4 pt-6 pb-16 outline-none sm:px-8 lg:px-12 lg:pt-10"
       >
+        {DEMO && (
+          <p className="mb-6 text-[13px] text-muted-foreground">
+            Live demo with made-up data. Your changes stay in this browser tab.
+          </p>
+        )}
         {children}
       </main>
     </div>

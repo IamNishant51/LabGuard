@@ -2,7 +2,10 @@
 // Mirrors lib/api.ts: an explicit API base, or port 8000 on each host the
 // console may be opened from (start-lan.bat supplies the LAN address).
 const lanHost = process.env.NEXT_PUBLIC_LAN_HOST;
-const apiBases = process.env.NEXT_PUBLIC_API_BASE
+// The hosted demo has no API: its made-up data stays in the browser.
+const apiBases = process.env.NEXT_PUBLIC_STATIC_DEMO === "1"
+  ? []
+  : process.env.NEXT_PUBLIC_API_BASE
   ? [process.env.NEXT_PUBLIC_API_BASE]
   : ["localhost", "127.0.0.1", ...(lanHost ? [lanHost] : [])].map((host) => `http://${host}:8000`);
 const connectSources = ["'self'"];

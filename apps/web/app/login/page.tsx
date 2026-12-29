@@ -11,11 +11,14 @@ import { ThemeToggle } from "../../components/Theme";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "../../lib/api";
+import { DEMO, DEMO_ACCOUNTS as HOSTED_DEMO_ACCOUNTS } from "../../lib/demo-api";
 
 const SHOW_DEMO_ACCOUNTS =
   process.env.NODE_ENV !== "production" &&
   process.env.NEXT_PUBLIC_DEMO_MODE === "1";
-const DEMO_ACCOUNTS = SHOW_DEMO_ACCOUNTS
+const DEMO_ACCOUNTS = DEMO
+  ? HOSTED_DEMO_ACCOUNTS
+  : SHOW_DEMO_ACCOUNTS
   ? [
       {
         role: "Admin",

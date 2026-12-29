@@ -3,9 +3,8 @@
 import { useEffect, useState } from "react";
 import { Facts, Notice, PageHeader, RowsSkeleton } from "../../components/Kit";
 import { Button } from "@/components/ui/button";
-import { API_BASE, formatTime } from "../../lib/api";
+import { api, formatTime, type Health } from "../../lib/api";
 
-type Health = { status: string; server_time: string; version: string };
 type State =
   | { kind: "loading" }
   | { kind: "ok"; health: Health }
@@ -16,11 +15,8 @@ export default function HealthPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`${API_BASE}/api/v1/health`)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json() as Promise<Health>;
-      })
+    api
+      .health()
       .then((health) => {
         if (!cancelled) setState({ kind: "ok", health });
       })

@@ -8,11 +8,14 @@
  * session cookie always stays on one host.
  */
 
-export const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE ??
-  (typeof window === "undefined"
-    ? "http://localhost:8000"
-    : `${window.location.protocol}//${window.location.hostname}:8000`);
+import { DEMO, DEMO_API_BASE, demoCsvUrl, demoFetch } from "./demo-api";
+
+export const API_BASE = DEMO
+  ? DEMO_API_BASE
+  : (process.env.NEXT_PUBLIC_API_BASE ??
+    (typeof window === "undefined"
+      ? "http://localhost:8000"
+      : `${window.location.protocol}//${window.location.hostname}:8000`));
 
 /** Address a lab PC's agent must use. An admin browsing on the server itself
  *  sees "localhost", which would be wrong on any other PC, so the launcher's
@@ -225,13 +228,15 @@ async function request<T>(
     const signal = options?.signal
       ? AbortSignal.any([options.signal, timeout])
       : timeout;
-    res = await fetch(buildUrl(path, options?.query), {
-      method,
-      credentials: "include",
-      signal,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    res = DEMO
+      ? await demoFetch(method, path, options?.query, body)
+      : await fetch(buildUrl(path, options?.query), {
+          method,
+          credentials: "include",
+          signal,
+          headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     if (err instanceof DOMException && err.name === "TimeoutError") {
@@ -262,7 +267,12 @@ async function request<T>(
   return parsed as T;
 }
 
+export type Health = { status: string; server_time: string; version: string };
+
 export const api = {
+  health(signal?: AbortSignal): Promise<Health> {
+    return request<Health>("GET", "/api/v1/health", undefined, { signal });
+  },
   login(email: string, password: string, signal?: AbortSignal): Promise<UserOut> {
     return request<UserOut>("POST", "/api/v1/auth/login", { email, password }, { signal });
   },
@@ -506,7 +516,7 @@ export const api = {
         clean[key] = value;
       }
     }
-    return buildUrl("/api/v1/reports/incidents.csv", clean);
+    return DEMO ? demoCsvUrl(clean) : buildUrl("/api/v1/reports/incidents.csv", clean);
   },
 };
 

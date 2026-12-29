@@ -129,6 +129,12 @@ Record date, context, decision, and consequences for new decisions.
 - "How setup works" opens `/setup`. The landing page's console screenshots and install terminal were removed.
 - Landing photos are cut-outs with transparent backgrounds, so they work on both themes.
 
+## ADR-019: Hosted demo without the backend
+- The public demo on Vercel runs the web app only, built from `apps/web` with `NEXT_PUBLIC_STATIC_DEMO=1`. `lib/demo-api.ts` then answers every API call in the browser with made-up data, and each console page says so.
+- Changes stay in the visitor's browser tab (`sessionStorage`). Nothing is sent to a server, any password works for the demo accounts, and setup keys are the text `DEMO-KEY-NOT-REAL`.
+- `services/api` stays the authority. When an API rule or response changes, change `lib/demo-api.ts` too. Alert rules do not fire by themselves in the demo; only the offline check opens alerts.
+- Never set this variable on a real lab server: it would show made-up PCs instead of real ones.
+
 ## Open decisions
 - Actual lab OS/version and PC count.
 - Internal LAN versus cloud.
